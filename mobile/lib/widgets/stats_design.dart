@@ -63,15 +63,6 @@ class StatsHero extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(children: [
-        Positioned(
-          right: -40,
-          top: -40,
-          child: Container(
-            width: 160,
-            height: 160,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity(0.05)),
-          ),
-        ),
         Padding(
           padding: const EdgeInsets.all(18),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

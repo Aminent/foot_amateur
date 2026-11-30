@@ -77,9 +77,6 @@ class HomeSliverHeader extends StatelessWidget {
         background: Container(
           decoration: BoxDecoration(gradient: diagonal(const [Color(0xFF062A45), Color(0xFF05679B)])),
           child: Stack(children: [
-            Positioned(right: -70, top: -60, child: _circle(240, 0.07)),
-            Positioned(left: 20, bottom: -60, child: _circle(120, 0.05)),
-            Positioned(right: 40, bottom: -40, child: _circle(90, 0.05)),
             Padding(
               padding: EdgeInsets.fromLTRB(20, top + 56, 12, 16),
               child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
@@ -129,11 +126,6 @@ class HomeSliverHeader extends StatelessWidget {
     );
   }
 
-  static Widget _circle(double size, double opacity) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity(opacity)),
-      );
 }
 
 /// Pastille de l'en-tête (« Coach », « #1 », poste…).
@@ -185,15 +177,6 @@ class GradientStatCard extends StatelessWidget {
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(children: [
-            Positioned(
-              right: -28,
-              top: -28,
-              child: Container(
-                width: 100,
-                height: 100,
-                decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity(0.09)),
-              ),
-            ),
             if (lottie != null)
               Positioned(top: 4, right: 4, child: SizedBox(width: 64, height: 64, child: Lottie.asset(lottie!, fit: BoxFit.contain))),
             Padding(

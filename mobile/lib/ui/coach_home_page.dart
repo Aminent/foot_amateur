@@ -316,11 +316,6 @@ class _CoachHomePageState extends State<CoachHomePage> {
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(children: [
-        Positioned(
-          right: -40,
-          top: -10,
-          child: Container(width: 150, height: 150, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity(0.05))),
-        ),
         Padding(
           padding: const EdgeInsets.all(16),
           child: Column(children: [

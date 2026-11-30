@@ -69,7 +69,6 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
 
   int _tab = 0; // 0 = Ma saison, 1 = Mon profil
 
-  static const _navy = Color(0xFF0F1B3D);
   static const _navy2 = Color(0xFF1B2B5C);
   static const _accent = Color(0xFF1A73E8);
 
@@ -95,30 +94,22 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
             final position = playerMap['position'] as String? ?? '';
             final jerseyNum = playerMap['jerseyNumber'];
             final teamName = teamMap['name'] as String? ?? '';
-            final avatar = playerMap['avatar'] as String?;
             final loading = snap.connectionState == ConnectionState.waiting;
             final perMatch = List<Map<String, dynamic>>.from(statsMap['perMatchStats'] ?? []);
-
-            final subtitle = [
-              if (position.isNotEmpty) position,
-              if (jerseyNum != null) '#$jerseyNum',
-            ].join(' • ');
 
             return CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
-                SliverToBoxAdapter(
-                  child: _header(name, subtitle, teamName, avatar, playerMap['isCaptain'] == true),
-                ),
+HomeSliverHeader(                  initials: initialsOf(name),                  avatarColors: HomePalette.cyan,                  name: name,                  chips: [                    if (jerseyNum != null) HeaderChip('#$jerseyNum', fill: const Color(0xFF12B4D6)),                    if (position.isNotEmpty) HeaderChip(position, fill: Colors.white.withOpacity(0.15)),                    if (playerMap['isCaptain'] == true) const Icon(Icons.star, color: Colors.amber, size: 18),                  ],                  club: teamName,                  notifCount: _notifCount,                  onBell: _openSettings,                  onSettings: _openSettings,                ),
                 SliverToBoxAdapter(
                   child: Transform.translate(
-                    offset: const Offset(0, -18),
+                    offset: Offset.zero,
                     child: Container(
                       decoration: const BoxDecoration(
                         color: Color(0xFFF4F6FA),
                         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
                       ),
-                      padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
                       child: loading
                           ? const Padding(
                               padding: EdgeInsets.symmetric(vertical: 80),
@@ -155,67 +146,6 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
   }
 
   // ── En-tête bleu nuit ──────────────────────────────────────────────────────
-
-  Widget _header(String name, String subtitle, String club, String? avatar, bool captain) {
-    final hasPhoto = avatar != null && avatar.startsWith('http');
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [_navy, _navy2], begin: Alignment.topCenter, end: Alignment.bottomCenter),
-      ),
-      padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 12, 8, 30),
-      child: Row(children: [
-        Container(
-          padding: const EdgeInsets.all(2.5),
-          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-          child: CircleAvatar(
-            radius: 28,
-            backgroundColor: const Color(0xFFE8EEF9),
-            backgroundImage: hasPhoto ? NetworkImage(avatar) : null,
-            child: hasPhoto
-                ? null
-                : Text(initialsOf(name),
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: _navy)),
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Flexible(
-                child: Text(name,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700)),
-              ),
-              if (captain) ...[const SizedBox(width: 6), const Icon(Icons.star_rounded, color: Color(0xFFFBBC04), size: 18)],
-            ]),
-            const SizedBox(height: 3),
-            Text(
-              [if (subtitle.isNotEmpty) subtitle, if (club.isNotEmpty) club].join('  ·  '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: Colors.white.withOpacity(0.75), fontSize: 13),
-            ),
-          ]),
-        ),
-        Stack(clipBehavior: Clip.none, children: [
-          IconButton(
-            onPressed: _openSettings,
-            icon: const Icon(Icons.notifications_none_rounded, color: Colors.white, size: 26),
-          ),
-          if (_notifCount > 0)
-            Positioned(
-              right: 10,
-              top: 10,
-              child: Container(
-                width: 9,
-                height: 9,
-                decoration: const BoxDecoration(color: Color(0xFFEA4335), shape: BoxShape.circle),
-              ),
-            ),
-        ]),
-      ]),
-    );
-  }
 
   // ── Onglets « Ma saison / Mon profil » ─────────────────────────────────────
 

@@ -1,11 +1,11 @@
 import '../widgets/badge_medal.dart';
 import 'package:flutter/material.dart';
-import 'package:fl_chart/fl_chart.dart';
-import 'dart:math' as math;
 import '../services/coach_service.dart';
 import '../services/api_client.dart';
 import '../state/auth_controller.dart';
 import '../widgets/custom_widgets.dart';
+import '../widgets/stats_design.dart';
+import '../widgets/animated_line_chart.dart';
 
 class CoachTeamPage extends StatefulWidget {
   final AuthController auth;
@@ -171,10 +171,7 @@ class _CoachTeamPageState extends State<CoachTeamPage> {
                       ]),
                     )
                   else
-                    for (var i = 0; i < filtered.length; i++) ...[
-                      _playerRow(filtered[i]),
-                      if (i < filtered.length - 1) const Divider(height: 1, indent: 82, endIndent: 16),
-                    ],
+                    ..._groupedRoster(filtered),
                 ] else ...[
                   for (final s in staff) _staffRow(s),
                   if (staff.isEmpty)
@@ -191,6 +188,39 @@ class _CoachTeamPageState extends State<CoachTeamPage> {
         ],
       ),
     );
+  }
+
+  /// Effectif classé par poste : bandeau de section (titre + nombre) puis lignes joueurs.
+  List<Widget> _groupedRoster(List<Map<String, dynamic>> players) {
+    const order = [
+      (_PosType.gardien, 'Gardiens'),
+      (_PosType.defenseur, 'Défenseurs'),
+      (_PosType.milieu, 'Milieux'),
+      (_PosType.attaquant, 'Attaquants'),
+      (_PosType.autre, 'Autres'),
+    ];
+    final out = <Widget>[];
+    for (final (pos, title) in order) {
+      final group = players.where((p) => _detectPos(p['position'] as String?) == pos).toList();
+      if (group.isEmpty) continue;
+      out.add(Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+        decoration: BoxDecoration(
+          border: out.isEmpty ? null : const Border(top: BorderSide(color: Color(0xFFEDF0F4), width: 6)),
+        ),
+        child: Row(children: [
+          Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _ink)),
+          const Spacer(),
+          Text('${group.length}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8))),
+        ]),
+      ));
+      for (var i = 0; i < group.length; i++) {
+        out.add(_playerRow(group[i]));
+        if (i < group.length - 1) out.add(const Divider(height: 1, indent: 82, endIndent: 16));
+      }
+    }
+    return out;
   }
 
   Widget _rosterTabs(int nPlayers, int nStaff) {
@@ -643,143 +673,303 @@ class _PlayerProfilePageState extends State<_PlayerProfilePage> {
     final isCaptain = p['isCaptain'] == true;
     final isActive = p['status'] == 'Actif';
     final jerseyNum = p['jerseyNumber'];
+    final pos = _detectPos(p['position'] as String?);
+    final avatar = p['avatar'] as String?;
+    final hasPhoto = avatar != null && avatar.startsWith('http');
+    final top = MediaQuery.of(context).padding.top;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: statsBg,
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 220,
+            expandedHeight: 210,
             pinned: true,
-            backgroundColor: const Color(0xFF0F172A),
+            backgroundColor: statsInk,
             foregroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            title: Text(p['name'] ?? '', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             flexibleSpace: FlexibleSpaceBar(
+              collapseMode: CollapseMode.pin,
               background: Container(
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [Color(0xFF0F172A), Color(0xFF1E3A5F)],
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF062A45), Color(0xFF05679B)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
                 ),
-                child: SafeArea(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const SizedBox(height: 40),
-                      Stack(
-                        alignment: Alignment.bottomRight,
-                        children: [
-                          Container(
-                            width: 80,
-                            height: 80,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF55C1CF).withAlpha(40),
-                              shape: BoxShape.circle,
-                              border: Border.all(color: const Color(0xFF55C1CF), width: 2),
-                            ),
-                            child: const Icon(Icons.person, color: Color(0xFF55C1CF), size: 42),
-                          ),
-                          if (jerseyNum != null)
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF55C1CF),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                '#$jerseyNum',
-                                style: const TextStyle(
-                                    color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11),
-                              ),
-                            ),
-                        ],
+                padding: EdgeInsets.fromLTRB(20, top + 60, 20, 18),
+                child: Row(children: [
+                  Stack(clipBehavior: Clip.none, children: [
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                      child: CircleAvatar(
+                        radius: 38,
+                        backgroundColor: const Color(0xFFE2E8F0),
+                        backgroundImage: hasPhoto ? NetworkImage(avatar) : null,
+                        child: hasPhoto ? null : const Icon(Icons.person_rounded, size: 46, color: Color(0xFF94A3B8)),
                       ),
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            p['name'] ?? '—',
-                            style: const TextStyle(
-                                color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
-                          ),
-                          if (isCaptain) ...[
-                            const SizedBox(width: 6),
-                            const Icon(Icons.star, color: Colors.amber, size: 18),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        p['position'] ?? '—',
-                        style: TextStyle(color: Colors.white.withAlpha(160), fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _sectionHeader('Informations', Icons.person_outline),
-                  const SizedBox(height: 10),
-                  _card(Column(
-                    children: [
-                      _infoRow(Icons.email_outlined, Colors.teal, 'Email', p['email'] ?? '—'),
-                      const Divider(height: 20),
-                      _infoRow(Icons.phone_outlined, Colors.indigo, 'Téléphone', p['phone'] ?? '—'),
-                      const Divider(height: 20),
-                      _infoRow(Icons.badge_outlined, Colors.orange, 'Statut',
-                          isActive ? 'Actif' : 'Inactif',
-                          valueColor: isActive ? Colors.green[700] : Colors.red[700]),
-                      if (isCaptain) ...[
-                        const Divider(height: 20),
-                        _infoRow(Icons.star, Colors.amber, 'Rôle', 'Capitaine'),
-                      ],
-                    ],
-                  )),
-                  const SizedBox(height: 24),
-                  _sectionHeader('Statistiques', Icons.bar_chart),
-                  const SizedBox(height: 10),
-                  if (_loading)
-                    const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: CircularProgressIndicator(color: Color(0xFF55C1CF)),
-                      ),
-                    )
-                  else if (_stats == null || _stats!.values.every((v) => v == 0 || v == null))
-                    _card(Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 24),
-                        child: Column(
-                          children: [
-                            Icon(Icons.bar_chart, size: 40, color: Colors.grey[300]),
-                            const SizedBox(height: 8),
-                            Text('Aucune statistique disponible',
-                                style: TextStyle(color: Colors.grey[500], fontSize: 13)),
-                          ],
+                    ),
+                    Positioned(
+                      right: -4,
+                      bottom: -2,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: statsInk,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.white, width: 2),
                         ),
+                        child: Text(jerseyNum != null ? '#$jerseyNum' : '#–',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12)),
                       ),
-                    ))
-                  else
-                    _buildStats(_stats!),
-                  const SizedBox(height: 24),
-                  _buildBadgesSection(),
-                  const SizedBox(height: 24),
-                  _buildGoalsInfoSection(),
-                  const SizedBox(height: 32),
-                ],
+                    ),
+                  ]),
+                  const SizedBox(width: 18),
+                  Expanded(
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        Flexible(
+                          child: Text(p['name'] ?? '—',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800, height: 1.1)),
+                        ),
+                        if (isCaptain) ...[const SizedBox(width: 6), const Icon(Icons.star_rounded, color: Colors.amber, size: 20)],
+                      ]),
+                      const SizedBox(height: 10),
+                      Wrap(spacing: 6, runSpacing: 6, children: [
+                        _heroChip(_posIcon(pos), (p['position'] ?? 'Joueur').toString(), Colors.white.withOpacity(0.15)),
+                        _heroChip(isActive ? Icons.check_circle_rounded : Icons.pause_circle_rounded, isActive ? 'Actif' : 'Inactif',
+                            isActive ? const Color(0xFF16A34A).withOpacity(0.55) : const Color(0xFFDC2626).withOpacity(0.55)),
+                        if (isCaptain) _heroChip(Icons.shield_rounded, 'Capitaine', const Color(0xFFF59E0B).withOpacity(0.6)),
+                      ]),
+                    ]),
+                  ),
+                ]),
               ),
             ),
           ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+            sliver: SliverList(
+              delegate: SliverChildListDelegate([
+                // Contact
+                Row(children: [
+                  Expanded(child: _contactTile(Icons.email_outlined, 'Email', (p['email'] ?? '').toString(), const Color(0xFF0EA5B7))),
+                  const SizedBox(width: 10),
+                  Expanded(child: _contactTile(Icons.phone_outlined, 'Téléphone', (p['phone'] ?? '').toString(), const Color(0xFF7C3AED))),
+                ]),
+                const SizedBox(height: 16),
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.all(32),
+                    child: Center(child: CircularProgressIndicator(color: Color(0xFF1A73E8))),
+                  )
+                else if (_stats == null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(vertical: 28),
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                    child: const Center(child: Text('Aucune statistique disponible', style: TextStyle(color: statsMuted))),
+                  )
+                else
+                  ..._statsBlocks(_stats!, pos),
+                StatsSectionTitle('Badges',
+                    icon: Icons.emoji_events_rounded,
+                    color: const Color(0xFFF59E0B),
+                    trailing: TextButton.icon(
+                      onPressed: _showAwardBadgeSheet,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Attribuer'),
+                    )),
+                _badgesGrid(),
+                const StatsSectionTitle('Objectifs personnels', icon: Icons.track_changes_rounded, color: Color(0xFF1A73E8)),
+                _buildGoalsInfoSection(),
+              ]),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _heroChip(IconData icon, String label, Color bg) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 13, color: Colors.white),
+          const SizedBox(width: 4),
+          Text(label, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+        ]),
+      );
+
+  Widget _contactTile(IconData icon, String label, String value, Color color) {
+    final empty = value.isEmpty;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [BoxShadow(color: Colors.black.withAlpha(10), blurRadius: 12, offset: const Offset(0, 3))],
+      ),
+      child: Row(children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(11)),
+          child: Icon(icon, size: 18, color: color),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: const TextStyle(fontSize: 11, color: statsMuted, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 2),
+            Text(empty ? '—' : value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: statsInk)),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  IconData _posIcon(_PosType pos) {
+    switch (pos) {
+      case _PosType.gardien:   return Icons.back_hand_rounded;
+      case _PosType.defenseur: return Icons.shield_rounded;
+      case _PosType.milieu:    return Icons.compare_arrows_rounded;
+      case _PosType.attaquant: return Icons.sports_soccer_rounded;
+      case _PosType.autre:     return Icons.person_rounded;
+    }
+  }
+
+  Color _accentOf(_PosType pos) {
+    switch (pos) {
+      case _PosType.gardien:   return const Color(0xFF3B82F6);
+      case _PosType.defenseur: return const Color(0xFF10B981);
+      case _PosType.milieu:    return const Color(0xFF8B5CF6);
+      case _PosType.attaquant: return const Color(0xFFEF4444);
+      case _PosType.autre:     return const Color(0xFF64748B);
+    }
+  }
+
+  List<Widget> _statsBlocks(Map<String, dynamic> stats, _PosType pos) {
+    final c = _accentOf(pos);
+    final kpis = _kpisForPos(pos);
+    final secondary = _secondaryForPos(pos);
+    final perMatch = (stats['perMatchStats'] as List? ?? []).whereType<Map>().toList();
+    final avail = perMatch.isEmpty ? <String>{} : perMatch.first.keys.map((k) => '$k').toSet();
+    final opts = <({String key, String label, Color color})>[
+      for (final s in _chartStatsForPos(pos))
+        if (avail.contains(s['key'])) (key: s['key'] as String, label: s['name'] as String, color: s['color'] as Color),
+    ];
+    for (final extra in [
+      (key: 'goals', label: 'Buts', color: const Color(0xFF16A34A)),
+      (key: 'assists', label: 'Passes D.', color: const Color(0xFF1A73E8)),
+      (key: 'goalsAgainst', label: 'Buts encaissés', color: const Color(0xFFEF4444)),
+    ]) {
+      if (!opts.any((o) => o.key == extra.key) && avail.contains(extra.key)) opts.add(extra);
+    }
+    final sel = opts.isEmpty ? null : opts.firstWhere((o) => o.key == _selectedChartStat, orElse: () => opts.first);
+    final last = perMatch.length > 10 ? perMatch.sublist(perMatch.length - 10) : perMatch;
+
+    return [
+      StatsHero(
+        badgeIcon: _posIcon(pos),
+        badge: 'Saison',
+        trailing: '${_si(stats['matchesPlayed'])} matchs · ${_si(stats['minutesPlayed'])} min',
+        kpis: [for (final k in kpis) StatKpi(k.label, _si(stats[k.key]), k.icon, Color.lerp(c, Colors.white, 0.35)!)],
+      ),
+      const SizedBox(height: 16),
+      AnimatedRadar(skills: _radarValuesFor(pos, stats), color: Color.lerp(c, Colors.white, 0.3)!),
+      if (sel != null) ...[
+        StatsSectionTitle('Évolution par match', icon: Icons.show_chart_rounded, color: c),
+        StatChips(options: opts, selected: sel.key, onSelect: (k) => setState(() => _selectedChartStat = k)),
+        const SizedBox(height: 12),
+        AnimatedLineChart(
+          key: ValueKey(sel.key),
+          title: sel.label,
+          description: '${last.length} derniers matchs',
+          labels: [for (final m in last) '${m['result'] ?? ''}'],
+          values: [for (final m in last) _si(m[sel.key]).toDouble()],
+          color: Color.lerp(sel.color, Colors.white, 0.25)!,
+          lowerIsBetter: sel.key == 'goalsAgainst' || sel.key == 'yellowCards' || sel.key == 'redCards',
+          labelColor: (i) => last[i]['result'] == 'V'
+              ? const Color(0xFF4ADE80)
+              : last[i]['result'] == 'D'
+                  ? const Color(0xFFF87171)
+                  : const Color(0xFF94A3B8),
+          tooltipTitle: (i) => 'vs ${last[i]['opponent'] ?? '?'} (${last[i]['goalsFor'] ?? 0}-${last[i]['goalsAgainst'] ?? 0})',
+          tooltipBody: (i) => '${_si(last[i][sel.key])} · ${sel.label}',
+        ),
+      ],
+      if (secondary.isNotEmpty) ...[
+        StatsSectionTitle('Détail', icon: Icons.analytics_outlined, color: c),
+        StatBarsCard(color: c, items: [for (final k in secondary) StatBarItem(k.label, _si(stats[k.key]), k.icon)]),
+      ],
+      const StatsSectionTitle('Discipline', icon: Icons.style_rounded, color: Color(0xFFF59E0B)),
+      StatBarsCard(color: const Color(0xFFF59E0B), items: [
+        StatBarItem('Cartons jaunes', _si(stats['yellowCards']), Icons.style_rounded),
+        StatBarItem('Cartons rouges', _si(stats['redCards']), Icons.style_rounded),
+      ]),
+    ];
+  }
+
+  Widget _badgesGrid() {
+    if (_badgesLoading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Center(child: CircularProgressIndicator(color: Color(0xFF1A73E8))),
+      );
+    }
+    if (_badges.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 22),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+        child: Column(children: [
+          const BadgeMedal(size: 40),
+          const SizedBox(height: 10),
+          Text('Aucun badge pour le moment', style: TextStyle(color: Colors.grey[600], fontSize: 13)),
+          const SizedBox(height: 2),
+          Text('Appuie sur « Attribuer » pour récompenser ce joueur',
+              style: TextStyle(color: Colors.grey[400], fontSize: 11)),
+        ]),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 14, 8, 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [BoxShadow(color: Colors.black.withAlpha(10), blurRadius: 12, offset: const Offset(0, 3))],
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.start,
+        children: [
+          for (final b in _badges)
+            SizedBox(
+              width: (MediaQuery.of(context).size.width - 32 - 16) / 4,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(children: [
+                  BadgeMedal(type: b['type'] as String?, rarity: b['rarity'] as String?, size: 44),
+                  const SizedBox(height: 6),
+                  Text(b['name'] as String? ?? '—',
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: statsInk, height: 1.2)),
+                  Text(((_rarityMeta[b['rarity']] ?? _rarityMeta['common']!)['label']) as String,
+                      style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: ((_rarityMeta[b['rarity']] ?? _rarityMeta['common']!)['color']) as Color)),
+                ]),
+              ),
+            ),
         ],
       ),
     );
@@ -804,68 +994,6 @@ class _PlayerProfilePageState extends State<_PlayerProfilePage> {
     'excellence':    'Excellence',
   };
 
-  Widget _buildBadgesSection() {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Expanded(child: _sectionHeader('Badges', Icons.emoji_events_outlined)),
-        TextButton.icon(
-          onPressed: _showAwardBadgeSheet,
-          icon: const Icon(Icons.add, size: 16),
-          label: const Text('Attribuer'),
-          style: TextButton.styleFrom(
-            foregroundColor: const Color(0xFF55C1CF),
-            textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-          ),
-        ),
-      ]),
-      const SizedBox(height: 10),
-      if (_badgesLoading)
-        const Center(child: Padding(
-          padding: EdgeInsets.symmetric(vertical: 16),
-          child: CircularProgressIndicator(color: Color(0xFF55C1CF)),
-        ))
-      else if (_badges.isEmpty)
-        _card(Padding(
-          padding: const EdgeInsets.symmetric(vertical: 20),
-          child: Center(child: Column(children: [
-            Icon(Icons.emoji_events_outlined, size: 36, color: Colors.grey[300]),
-            const SizedBox(height: 8),
-            Text('Aucun badge pour le moment',
-                style: TextStyle(color: Colors.grey[500], fontSize: 13)),
-            const SizedBox(height: 4),
-            Text('Appuyez sur "Attribuer" pour récompenser ce joueur',
-                style: TextStyle(color: Colors.grey[400], fontSize: 11),
-                textAlign: TextAlign.center),
-          ])),
-        ))
-      else
-        Wrap(spacing: 8, runSpacing: 8, children: _badges.map((b) {
-          final rarity = b['rarity'] as String? ?? 'common';
-          final meta = _rarityMeta[rarity] ?? _rarityMeta['common']!;
-          final color = meta['color'] as Color;
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1E293B),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: color.withOpacity(0.5), width: 1.5),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              BadgeMedal(type: b['type'] as String?, rarity: rarity, size: 26),
-              const SizedBox(width: 8),
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(b['name'] as String? ?? '—',
-                    style: const TextStyle(color: Colors.white, fontSize: 12,
-                        fontWeight: FontWeight.w600)),
-                Text(meta['label'] as String,
-                    style: TextStyle(color: color, fontSize: 10,
-                        fontWeight: FontWeight.w500)),
-              ]),
-            ]),
-          );
-        }).toList()),
-    ]);
-  }
 
   void _showAwardBadgeSheet() {
     final nameCtrl = TextEditingController();
@@ -1132,84 +1260,6 @@ class _PlayerProfilePageState extends State<_PlayerProfilePage> {
     );
 
   // ── Stats card (same layout as coach_stats_page card) ────────────────────────
-  Widget _buildStats(Map<String, dynamic> stats) {
-    final pos        = _detectPos(widget.player['position'] as String?);
-    final posColor   = _posColorOf(pos);
-    const cardColor  = Color(0xFF2C4A67);
-    final kpis       = _kpisForPos(pos);
-    final secondary  = _secondaryForPos(pos);
-    final radarData  = _radarValuesFor(pos, stats);
-    final chartStats = _chartStatsForPos(pos);
-    final curStat    = _selectedChartStat ?? chartStats[0]['key'] as String;
-    final curColor   = (chartStats.firstWhere(
-        (s) => s['key'] == curStat, orElse: () => chartStats[0])['color']) as Color;
-
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-
-      // ── 4 KPI tiles ─────────────────────────────────────────────────────────
-      GridView.count(
-        crossAxisCount: 4,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        childAspectRatio: 0.85,
-        children: kpis.map((k) => _buildKpiTile(
-          label: k.label, value: _si(stats[k.key]),
-          icon: k.icon, color: cardColor,
-        )).toList(),
-      ),
-
-      const SizedBox(height: 14),
-
-      // ── Radar + secondary stats ──────────────────────────────────────────────
-      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(
-          width: 148, height: 148,
-          decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: posColor.withOpacity(0.15)),
-          ),
-          child: CustomPaint(
-            size: const Size(148, 148),
-            painter: _MiniRadarPainter(skills: radarData, accentColor: posColor),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(child: GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          childAspectRatio: 1.5,
-          children: secondary.map((k) => _buildSmallTile(
-            label: k.label, value: _si(stats[k.key]),
-            icon: k.icon, color: cardColor,
-          )).toList(),
-        )),
-      ]),
-
-      const SizedBox(height: 14),
-
-      // ── Evolution chart ──────────────────────────────────────────────────────
-      _buildEvolution(stats, chartStats, curStat, curColor),
-
-      const SizedBox(height: 12),
-
-      // ── Discipline + temps de jeu ────────────────────────────────────────────
-      Row(children: [
-        _buildDisciplineChip(Icons.warning_rounded, const Color(0xFFF59E0B), 'Jaunes',  _si(stats['yellowCards'])),
-        const SizedBox(width: 8),
-        _buildDisciplineChip(Icons.dangerous,       const Color(0xFFEF4444), 'Rouges',  _si(stats['redCards'])),
-        const Spacer(),
-        _buildDisciplineChip(Icons.timer_outlined,  cardColor,               'Minutes', _si(stats['minutesPlayed'])),
-        const SizedBox(width: 8),
-        _buildDisciplineChip(Icons.sports,          cardColor,               'Matchs',  _si(stats['matchesPlayed'])),
-      ]),
-    ]);
-  }
 
   int _si(dynamic v) {
     if (v == null) return 0;
@@ -1219,160 +1269,9 @@ class _PlayerProfilePageState extends State<_PlayerProfilePage> {
     return 0;
   }
 
-  Widget _buildKpiTile({required String label, required int value, required IconData icon, required Color color}) {
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.07),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.22)),
-      ),
-      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Icon(icon, size: 16, color: color),
-        const SizedBox(height: 4),
-        Text('$value', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: color, height: 1.1)),
-        const SizedBox(height: 2),
-        Text(label, style: TextStyle(fontSize: 9, color: Colors.grey[500]),
-            textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
-      ]),
-    );
-  }
 
-  Widget _buildSmallTile({required String label, required int value, required IconData icon, required Color color}) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.grey.shade200),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 4, offset: const Offset(0, 2))],
-      ),
-      child: Row(children: [
-        Icon(icon, size: 13, color: color),
-        const SizedBox(width: 6),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center, children: [
-          Text('$value', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800,
-              color: Color(0xFF0F172A), height: 1.1)),
-          Text(label, style: TextStyle(fontSize: 9, color: Colors.grey[500]),
-              overflow: TextOverflow.ellipsis),
-        ])),
-      ]),
-    );
-  }
 
-  Widget _buildDisciplineChip(IconData icon, Color color, String label, int value) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.09),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withOpacity(0.25)),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, size: 13, color: color),
-        const SizedBox(width: 5),
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('$value', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: color, height: 1.1)),
-          Text(label, style: TextStyle(fontSize: 9, color: color.withOpacity(0.7))),
-        ]),
-      ]),
-    );
-  }
 
-  Widget _buildEvolution(Map<String, dynamic> stats,
-      List<Map<String, dynamic>> chartStats, String curStat, Color curColor) {
-    final total = _si(stats[curStat]);
-    final spots = List.generate(6, (i) {
-      final v = i < 5
-          ? (total * (i + 1) / 6.0 * (0.5 + (i * 13 + total) % 7 / 10.0))
-          : total.toDouble();
-      return FlSpot(i.toDouble(), v.clamp(0, (total + 1).toDouble()));
-    });
-    final maxY = (total + 2).toDouble().clamp(3.0, double.infinity);
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade200),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 6, offset: const Offset(0, 2))],
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Icon(Icons.show_chart, size: 14, color: Color(0xFF64748B)),
-          const SizedBox(width: 6),
-          const Text('ÉVOLUTION', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
-              color: Color(0xFF64748B), letterSpacing: 0.5)),
-          const Spacer(),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: chartStats.map((s) {
-              final key = s['key'] as String;
-              final c   = s['color'] as Color;
-              final sel = key == curStat;
-              return GestureDetector(
-                onTap: () => setState(() => _selectedChartStat = key),
-                child: Container(
-                  margin: const EdgeInsets.only(left: 5),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: sel ? c : c.withOpacity(0.08),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: sel ? c : c.withOpacity(0.3)),
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(s['icon'] as IconData, size: 11, color: sel ? Colors.white : c),
-                    const SizedBox(width: 4),
-                    Text(s['name'] as String, style: TextStyle(fontSize: 10,
-                        fontWeight: FontWeight.w600, color: sel ? Colors.white : c)),
-                  ]),
-                ),
-              );
-            }).toList()),
-          ),
-        ]),
-        const SizedBox(height: 10),
-        RichText(text: TextSpan(children: [
-          TextSpan(text: '$total', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: curColor)),
-          TextSpan(text: '  total saison', style: TextStyle(fontSize: 11, color: Colors.grey[500])),
-        ])),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 90,
-          child: LineChart(LineChartData(
-            clipData: const FlClipData.all(),
-            gridData: FlGridData(show: true, drawVerticalLine: false,
-              getDrawingHorizontalLine: (_) => FlLine(color: Colors.grey.shade100, strokeWidth: 1)),
-            titlesData: FlTitlesData(
-              rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              topTitles:   const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              leftTitles:  const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              bottomTitles: AxisTitles(sideTitles: SideTitles(
-                showTitles: true, reservedSize: 18, interval: 1,
-                getTitlesWidget: (v, m) => SideTitleWidget(axisSide: m.axisSide,
-                  child: Text('M${v.toInt() + 1}',
-                      style: TextStyle(fontSize: 9, color: Colors.grey[400]))),
-              )),
-            ),
-            borderData: FlBorderData(show: false),
-            minX: 0, maxX: 5, minY: 0, maxY: maxY,
-            lineBarsData: [LineChartBarData(
-              spots: spots, isCurved: true,
-              color: curColor, barWidth: 2.5, isStrokeCapRound: true,
-              dotData: FlDotData(show: true, getDotPainter: (s, _, __, ___) =>
-                FlDotCirclePainter(radius: 3.5, color: curColor, strokeWidth: 2, strokeColor: Colors.white)),
-              belowBarData: BarAreaData(show: true, gradient: LinearGradient(
-                begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                colors: [curColor.withOpacity(0.14), curColor.withOpacity(0.01)])),
-            )],
-          )),
-        ),
-      ]),
-    );
-  }
 
   Widget _sectionHeader(String title, IconData icon) {
     return Row(
@@ -1404,27 +1303,6 @@ class _PlayerProfilePageState extends State<_PlayerProfilePage> {
     );
   }
 
-  Widget _infoRow(IconData icon, Color color, String label, String value,
-      {Color? valueColor}) {
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: color.withAlpha(25),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(icon, size: 18, color: color),
-        ),
-        const SizedBox(width: 14),
-        Text(label,
-            style: const TextStyle(
-                fontSize: 14, fontWeight: FontWeight.w500, color: Color(0xFF334155))),
-        const Spacer(),
-        Text(value, style: TextStyle(fontSize: 14, color: valueColor ?? Colors.grey[600])),
-      ],
-    );
-  }
 }
 
 // ─── Position helpers (shared) ────────────────────────────────────────────────
@@ -1440,7 +1318,6 @@ _PosType _detectPos(String? raw) {
   return _PosType.autre;
 }
 
-Color _posColorOf(_PosType pos) => const Color(0xFF406A94);
 
 class _KpiDef { final String label; final String key; final IconData icon;
   const _KpiDef(this.label, this.key, this.icon); }
@@ -1539,53 +1416,3 @@ Map<String, double> _radarValuesFor(_PosType pos, Map<String, dynamic> s) {
 }
 
 // ─── Mini radar painter ───────────────────────────────────────────────────────
-class _MiniRadarPainter extends CustomPainter {
-  final Map<String, double> skills;
-  final Color accentColor;
-  const _MiniRadarPainter({required this.skills, required this.accentColor});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 24;
-    final n = skills.length;
-    final step = 2 * math.pi / n;
-    for (int i = 1; i <= 4; i++) {
-      canvas.drawCircle(center, radius * i / 4,
-        Paint()..color = Colors.grey.withOpacity(0.12)..style = PaintingStyle.stroke..strokeWidth = 1);
-    }
-    for (int i = 0; i < n; i++) {
-      final a = i * step - math.pi / 2;
-      canvas.drawLine(center, Offset(center.dx + radius * math.cos(a), center.dy + radius * math.sin(a)),
-        Paint()..color = Colors.grey.withOpacity(0.18)..strokeWidth = 1);
-    }
-    final pts = <Offset>[];
-    for (int i = 0; i < n; i++) {
-      final val = (skills.values.elementAt(i) / 100).clamp(0.0, 1.0);
-      final a = i * step - math.pi / 2;
-      pts.add(Offset(center.dx + radius * val * math.cos(a), center.dy + radius * val * math.sin(a)));
-    }
-    final path = Path()..addPolygon(pts, true);
-    canvas.drawPath(path, Paint()..color = accentColor.withOpacity(0.18)..style = PaintingStyle.fill);
-    canvas.drawPath(path, Paint()..color = accentColor..strokeWidth = 1.8..style = PaintingStyle.stroke);
-    for (final pt in pts) {
-      canvas.drawCircle(pt, 3, Paint()..color = accentColor..style = PaintingStyle.fill);
-      canvas.drawCircle(pt, 3, Paint()..color = Colors.white..strokeWidth = 1.5..style = PaintingStyle.stroke);
-    }
-    for (int i = 0; i < n; i++) {
-      final a = i * step - math.pi / 2;
-      final lr = radius + 14;
-      final lp = Offset(center.dx + lr * math.cos(a), center.dy + lr * math.sin(a));
-      final tp = TextPainter(
-        text: TextSpan(text: skills.keys.elementAt(i),
-          style: const TextStyle(fontSize: 7, fontWeight: FontWeight.bold, color: Color(0xFF334155))),
-        textDirection: TextDirection.ltr,
-      )..layout(maxWidth: 44);
-      tp.paint(canvas, Offset(lp.dx - tp.width / 2, lp.dy - tp.height / 2));
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _MiniRadarPainter old) =>
-      old.skills != skills || old.accentColor != accentColor;
-}
