@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:lottie/lottie.dart';
-import 'dart:math' as math;
-import 'package:fl_chart/fl_chart.dart';
 
 import '../state/auth_controller.dart';
-import '../theme/app_theme.dart';
 import '../services/player_service.dart';
 import '../services/api_client.dart';
 import '../widgets/custom_widgets.dart';
+import '../widgets/stats_design.dart';
+import '../widgets/animated_line_chart.dart';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 int _toInt(dynamic v) {
@@ -18,13 +16,6 @@ int _toInt(dynamic v) {
   return 0;
 }
 
-double _toDouble(dynamic v) {
-  if (v == null) return 0.0;
-  if (v is double) return v;
-  if (v is int) return v.toDouble();
-  if (v is String) return double.tryParse(v) ?? 0.0;
-  return 0.0;
-}
 
 // ─── Position detection ───────────────────────────────────────────────────────
 enum PlayerPosition { gardien, defenseur, milieu, attaquant, autre }
@@ -75,19 +66,6 @@ List<Map<String, dynamic>> _chartStatsForPosition(PlayerPosition pos) {
 }
 
 // ─── Radar axes per position ──────────────────────────────────────────────────
-List<String> _radarLabelsForPosition(PlayerPosition pos) {
-  switch (pos) {
-    case PlayerPosition.gardien:
-      return ['ARRÊTS', 'CLEAN\nSHEETS', 'PASSES', 'RÉFLEXES', 'POSITION', 'AÉRIEN'];
-    case PlayerPosition.defenseur:
-      return ['TACLES', 'INTERC.', 'DÉGAG.', 'PASSES', 'DUELS', 'AÉRIEN'];
-    case PlayerPosition.milieu:
-      return ['PASSES', 'PASSES D.', 'BUTS', 'TACLES', 'DRIBBLES', 'PHYSIQUE'];
-    case PlayerPosition.attaquant:
-    case PlayerPosition.autre:
-      return ['BUTS', 'PASSES D.', 'TIRS', 'DRIBBLES', 'VITESSE', 'PHYSIQUE'];
-  }
-}
 
 Map<String, double> _radarValuesForPosition(PlayerPosition pos, Map<String, dynamic> stats) {
   switch (pos) {
@@ -429,310 +407,82 @@ class _PlayerStatsPageState extends State<PlayerStatsPage> {
     return _StatsData(stats: stats, position: pos, positionRaw: posRaw ?? '', chartStats: chartStats);
   }
 
-  // ── Line chart ───────────────────────────────────────────────────────────────
-  ({List<FlSpot> spots, List<String> labels, double maxY})
-      _buildChartData(List perMatch, String statKey) {
+  // ── Évolution par match : seules les stats réellement suivies match par match ──
+  List<({String key, String label, Color color})> _chartOptions(List<Map<String, dynamic>> chartStats, List perMatch) {
+    final available = perMatch.isEmpty ? <String>{} : (perMatch.first as Map).keys.map((k) => '$k').toSet();
+    final out = <({String key, String label, Color color})>[];
+    for (final s in chartStats) {
+      var key = s['key'] as String;
+      if (key == 'goalsConceded') key = 'goalsAgainst';
+      if (key == 'cleanSheets') key = '_cleanSheet';
+      if (key != '_cleanSheet' && !available.contains(key)) continue;
+      out.add((key: key, label: s['name'] as String, color: s['color'] as Color));
+    }
+    for (final extra in [
+      (key: 'goals', label: 'Buts', color: const Color(0xFF10B981)),
+      (key: 'assists', label: 'Passes déc.', color: const Color(0xFF3B82F6)),
+    ]) {
+      if (!out.any((o) => o.key == extra.key) && available.contains(extra.key)) out.add(extra);
+    }
+    return out;
+  }
+
+  num _perMatchValue(Map m, String key) {
+    if (key == '_cleanSheet') return _toInt(m['goalsAgainst']) == 0 ? 1 : 0;
+    return _toInt(m[key]);
+  }
+
+  Widget _buildEvolution(Map<String, dynamic> stats, List<Map<String, dynamic>> chartStats) {
+    final perMatch = (stats['perMatchStats'] as List? ?? []);
     if (perMatch.isEmpty) {
-      return (spots: [const FlSpot(0, 0)], labels: ['M1'], maxY: 4);
-    }
-    final spots  = <FlSpot>[];
-    final labels = <String>[];
-    for (int i = 0; i < perMatch.length; i++) {
-      final m = perMatch[i] as Map<String, dynamic>;
-      spots.add(FlSpot(i.toDouble(), _toInt(m[statKey]).toDouble()));
-      final opp = (m['opponent'] as String? ?? '').split(' ').first;
-      labels.add('M${i + 1}${opp.isNotEmpty ? '\n$opp' : ''}');
-    }
-    final maxVal = spots.map((s) => s.y).fold(0.0, math.max);
-    final maxY   = maxVal < 1 ? 3.0 : (maxVal + 1).ceilToDouble();
-    return (spots: spots, labels: labels, maxY: maxY);
-  }
-
-  Widget _buildLineChartSection(Map<String, dynamic> stats, List<Map<String, dynamic>> availableStats) {
-    final perMatch = stats['perMatchStats'] as List? ?? [];
-    final color     = _chartStatColor(availableStats, _selectedStat);
-    final chartData = _buildChartData(perMatch, _selectedStat);
-    final spots     = chartData.spots;
-    final labels    = chartData.labels;
-    final maxY      = chartData.maxY;
-    final maxX      = (spots.length - 1).toDouble().clamp(1.0, double.infinity);
-
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        color: _softCard,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0F172A).withOpacity(0.06),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Row(children: [
-                  Icon(Icons.show_chart, size: 15, color: Color(0xFF0F172A)),
-                  SizedBox(width: 6),
-                  Text('PAR MATCH', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-                ]),
-              ),
-              const Spacer(),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: availableStats.map((s) {
-                    final key      = s['key'] as String;
-                    final c        = s['color'] as Color;
-                    final selected = key == _selectedStat;
-                    return GestureDetector(
-                      onTap: () => setState(() => _selectedStat = key),
-                      child: Container(
-                        margin: const EdgeInsets.only(left: 6),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: selected ? c : c.withOpacity(0.08),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: selected ? c : c.withOpacity(0.3)),
-                        ),
-                        child: Text(s['name'] as String,
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600,
-                            color: selected ? Colors.white : c)),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ]),
-            const SizedBox(height: 8),
-            if (perMatch.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: Column(children: [
-                  Icon(Icons.bar_chart, size: 40, color: Colors.grey.shade300),
-                  const SizedBox(height: 8),
-                  Text('Aucun match joué pour l\'instant',
-                    style: TextStyle(color: Colors.grey.shade400, fontSize: 13)),
-                ])),
-              )
-            else ...[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(children: [
-                  _summaryChip('Total', '${spots.map((s) => s.y).fold(0.0, (a, b) => a + b).toInt()}', color),
-                  _summaryChip('Matchs', '${perMatch.length}', const Color(0xFF64748B)),
-                  _summaryChip('Moy.', '${(spots.map((s) => s.y).fold(0.0, (a, b) => a + b) / spots.length).toStringAsFixed(1)}', const Color(0xFF8B5CF6)),
-                ]),
-              ),
-              SizedBox(
-                height: 200,
-                child: LineChart(LineChartData(
-                  clipData: const FlClipData.all(),
-                  gridData: FlGridData(
-                    show: true, drawVerticalLine: false,
-                    horizontalInterval: maxY <= 4 ? 1 : (maxY / 4).ceilToDouble(),
-                    getDrawingHorizontalLine: (_) => FlLine(color: Colors.grey.shade100, strokeWidth: 1),
-                  ),
-                  titlesData: FlTitlesData(
-                    rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                    topTitles:   const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                    bottomTitles: AxisTitles(sideTitles: SideTitles(
-                      showTitles: true, reservedSize: 28, interval: 1,
-                      getTitlesWidget: (value, meta) {
-                        final idx = value.toInt();
-                        if (idx < 0 || idx >= labels.length) return const SizedBox();
-                        return SideTitleWidget(axisSide: meta.axisSide,
-                          child: Text(labels[idx].split('\n').first,
-                            style: TextStyle(fontSize: 10, color: Colors.grey.shade500)));
-                      },
-                    )),
-                    leftTitles: AxisTitles(sideTitles: SideTitles(
-                      showTitles: true, reservedSize: 28,
-                      interval: maxY <= 4 ? 1 : (maxY / 4).ceilToDouble(),
-                      getTitlesWidget: (value, meta) {
-                        if (value == meta.max) return const SizedBox();
-                        return SideTitleWidget(axisSide: meta.axisSide,
-                          child: Text(value.toInt().toString(),
-                            style: TextStyle(fontSize: 10, color: Colors.grey.shade400)));
-                      },
-                    )),
-                  ),
-                  borderData: FlBorderData(show: false),
-                  lineTouchData: LineTouchData(
-                    touchTooltipData: LineTouchTooltipData(
-                      getTooltipColor: (_) => const Color(0xFF0F172A),
-                      getTooltipItems: (touchedSpots) => touchedSpots.map((ts) {
-                        final idx    = ts.x.toInt();
-                        final opp    = idx < perMatch.length ? (perMatch[idx] as Map)['opponent'] as String? ?? '' : '';
-                        final result = idx < perMatch.length ? (perMatch[idx] as Map)['result'] as String? ?? '' : '';
-                        final rColor = result == 'V' ? const Color(0xFF10B981) : result == 'D' ? const Color(0xFFEF4444) : const Color(0xFFF59E0B);
-                        return LineTooltipItem(
-                          '${ts.y.toInt()} ${_chartStatName(availableStats, _selectedStat)}\n',
-                          const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
-                          children: [
-                            TextSpan(text: 'vs $opp  ', style: const TextStyle(color: Colors.white70, fontSize: 10)),
-                            TextSpan(text: result, style: TextStyle(color: rColor, fontWeight: FontWeight.bold, fontSize: 10)),
-                          ],
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                  minX: 0, maxX: maxX, minY: 0, maxY: maxY,
-                  lineBarsData: [LineChartBarData(
-                    spots: spots, isCurved: spots.length > 2,
-                    color: color, barWidth: 2.5, isStrokeCapRound: true,
-                    dotData: FlDotData(show: true, getDotPainter: (spot, _, __, ___) => FlDotCirclePainter(
-                      radius: 4, color: spot.y == 0 ? Colors.grey.shade300 : color,
-                      strokeWidth: 2, strokeColor: Colors.white,
-                    )),
-                    belowBarData: BarAreaData(show: true, gradient: LinearGradient(
-                      begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                      colors: [color.withOpacity(0.15), color.withOpacity(0.01)],
-                    )),
-                  )],
-                )),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 8, left: 28),
-                child: Row(children: List.generate(perMatch.length, (i) {
-                  final r = (perMatch[i] as Map)['result'] as String? ?? '';
-                  final c = r == 'V' ? const Color(0xFF10B981) : r == 'D' ? const Color(0xFFEF4444) : const Color(0xFFF59E0B);
-                  return Expanded(child: Center(child: Container(
-                    width: 8, height: 8, decoration: BoxDecoration(color: c, shape: BoxShape.circle))));
-                })),
-              ),
-              const SizedBox(height: 4),
-              Row(children: [
-                const SizedBox(width: 28),
-                _dot(const Color(0xFF10B981)), const SizedBox(width: 4),
-                Text('V', style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
-                const SizedBox(width: 8),
-                _dot(const Color(0xFFF59E0B)), const SizedBox(width: 4),
-                Text('N', style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
-                const SizedBox(width: 8),
-                _dot(const Color(0xFFEF4444)), const SizedBox(width: 4),
-                Text('D', style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
-              ]),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Color _chartStatColor(List<Map<String, dynamic>> list, String key) =>
-      (list.firstWhere((s) => s['key'] == key, orElse: () => list[0])['color'] as Color);
-
-  String _chartStatName(List<Map<String, dynamic>> list, String key) =>
-      (list.firstWhere((s) => s['key'] == key, orElse: () => list[0])['name'] as String);
-
-  // ── Design de l'APK du 15/10 ────────────────────────────────────────────────
-  static const _navy = Color(0xFF0B2A44);
-  static const _softCard = Color(0xFFFAFBFD);
-  static const _kpiGradients = [
-    [Color(0xFF07304F), Color(0xFF0A6496)],
-    [Color(0xFFD62828), Color(0xFFEE6464)],
-    [Color(0xFF7C3AC8), Color(0xFFB46CE6)],
-    [Color(0xFF0778BC), Color(0xFF06BCDD)],
-  ];
-
-  Widget _summaryChip(String label, String value, Color color) => Container(
-        margin: const EdgeInsets.only(right: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8, offset: const Offset(0, 2))],
-        ),
-        child: Column(children: [
-          Text(value, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: color)),
-          const SizedBox(height: 2),
-          Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
-        ]),
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 30),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+        child: const Center(child: Text('Aucun match joué pour le moment', style: TextStyle(color: statsMuted))),
       );
+    }
+    final opts = _chartOptions(chartStats, perMatch);
+    if (!opts.any((o) => o.key == _selectedStat)) _selectedStat = opts.first.key;
+    final opt = opts.firstWhere((o) => o.key == _selectedStat);
+    final last = perMatch.length > 10 ? perMatch.sublist(perMatch.length - 10) : perMatch;
+    Color resColor(Map m) => m['result'] == 'V'
+        ? const Color(0xFF4ADE80)
+        : m['result'] == 'D'
+            ? const Color(0xFFF87171)
+            : const Color(0xFF94A3B8);
 
-  Widget _dot(Color c) => Container(width: 7, height: 7, decoration: BoxDecoration(color: c, shape: BoxShape.circle));
-
-  Widget _sectionTitle(String title, {String? action}) => Padding(
-        padding: const EdgeInsets.only(top: 28, bottom: 14),
-        child: Row(children: [
-          Expanded(child: Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)))),
-          if (action != null) Text(action, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF17B3D6))),
-        ]),
-      );
-
-  // ── Radar ───────────────────────────────────────────────────────────────────
-  Widget _buildRadarChartSection(Map<String, dynamic> stats, PlayerPosition pos) {
-    final skills = _radarValuesForPosition(pos, stats);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-      decoration: BoxDecoration(color: _softCard, borderRadius: BorderRadius.circular(20)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SizedBox(
-          height: 320,
-          child: CustomPaint(painter: RadarChartPainter(skills: skills), child: const SizedBox.expand()),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 14,
-          runSpacing: 8,
-          children: skills.entries
-              .map((e) => Row(mainAxisSize: MainAxisSize.min, children: [
-                    _dot(_navy),
-                    const SizedBox(width: 6),
-                    Text('${e.key}: ${e.value.toInt()}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
-                  ]))
-              .toList(),
-        ),
-      ]),
-    );
-  }
-
-  // ── Sections : titre simple + lignes ────────────────────────────────────────
-  Widget _buildStatsSection(Map<String, dynamic> stats, Map<String, dynamic> section) {
-    final color = section['color'] as Color;
-    final defs = section['stats'] as List<_StatDef>;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _sectionTitle(section['title'] as String),
-      ...defs.map((d) => _buildStatItem(d.label, _toInt(stats[d.key]).toString(), d.icon, color)),
+      StatChips(options: opts, selected: _selectedStat, onSelect: (k) => setState(() => _selectedStat = k)),
+      const SizedBox(height: 12),
+      AnimatedLineChart(
+        key: ValueKey(_selectedStat),
+        title: opt.label,
+        description: '${last.length} derniers matchs',
+        labels: [for (final m in last) '${(m as Map)['result'] ?? ''}'],
+        values: [for (final m in last) _perMatchValue(m as Map, _selectedStat).toDouble()],
+        color: Color.lerp(opt.color, Colors.white, 0.25)!,
+        lowerIsBetter: _selectedStat == 'goalsAgainst' || _selectedStat == 'yellowCards' || _selectedStat == 'redCards',
+        labelColor: (i) => resColor(last[i] as Map),
+        tooltipTitle: (i) {
+          final m = last[i] as Map;
+          return 'vs ${m['opponent'] ?? '?'} (${m['goalsFor'] ?? 0}-${m['goalsAgainst'] ?? 0})';
+        },
+        tooltipBody: (i) => '${_perMatchValue(last[i] as Map, _selectedStat)} · ${opt.label}',
+      ),
     ]);
-  }
-
-  Widget _buildStatItem(String label, String value, IconData icon, Color accentColor) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-      decoration: BoxDecoration(color: _softCard, borderRadius: BorderRadius.circular(18)),
-      child: Row(children: [
-        Icon(icon, size: 24, color: accentColor),
-        const SizedBox(width: 18),
-        Expanded(child: Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)))),
-        Text(value, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
-        const SizedBox(width: 8),
-        Icon(Icons.chevron_right, size: 20, color: Colors.grey.shade500),
-      ]),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: statsBg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: const Color(0xFFDCE8F8),
-        scrolledUnderElevation: 2,
-        foregroundColor: const Color(0xFF0F172A),
+        backgroundColor: statsInk,
+        foregroundColor: Colors.white,
         elevation: 0,
-        titleSpacing: 16,
-        title: const Text('Statistiques', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 21, color: Color(0xFF0F172A))),
-        iconTheme: const IconThemeData(color: Color(0xFF0F172A)),
+        title: const Text('Mes statistiques', style: TextStyle(fontWeight: FontWeight.w700)),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+          icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () {
             if (widget.onBackToProfile != null) {
               widget.onBackToProfile!();
@@ -746,7 +496,7 @@ class _PlayerStatsPageState extends State<PlayerStatsPage> {
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: CircularProgressIndicator(color: Color(0xFF1A73E8)));
           }
           if (snap.hasError) {
             return AppErrorWidget(message: snap.error.toString(), onRetry: () => setState(() { _future = _load(); }));
@@ -755,57 +505,48 @@ class _PlayerStatsPageState extends State<PlayerStatsPage> {
           final data = snap.data!;
           final stats = data.stats;
           final pos = data.position;
-          final chartStats = data.chartStats;
-          final sections = _sectionsForPosition(pos);
-          final headerKpis = _headerStatsForPosition(pos, stats);
-          if (!chartStats.any((s) => s['key'] == _selectedStat)) {
-            _selectedStat = chartStats[0]['key'] as String;
-          }
+          final posColor = _positionColor(pos);
+          final kpis = _headerStatsForPosition(pos, stats);
 
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(colors: [Color(0xFF07304F), Color(0xFF0A6496)]),
-                    borderRadius: BorderRadius.circular(22),
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(_positionIcon(pos), size: 16, color: Colors.white),
-                    const SizedBox(width: 8),
-                    Text(_positionLabel(pos), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
-                  ]),
+          return RefreshIndicator(
+            onRefresh: () async => setState(() { _future = _load(); }),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              children: [
+                StatsHero(
+                  badgeIcon: _positionIcon(pos),
+                  badge: _positionLabel(pos),
+                  trailing: '${_toInt(stats['matchesPlayed'])} matchs · ${_toInt(stats['minutesPlayed'])} min',
+                  kpis: [
+                    for (final k in kpis)
+                      StatKpi(k['label'] as String, int.tryParse(k['value'] as String) ?? 0, k['icon'] as IconData,
+                          Color.lerp(k['color'] as Color, Colors.white, 0.3)!),
+                  ],
                 ),
-                const Spacer(),
-                Text('${_toInt(stats['matchesPlayed'])} matchs',
-                    style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14, fontWeight: FontWeight.w600)),
-              ]),
-              const SizedBox(height: 18),
-              GridView.count(
-                crossAxisCount: 2,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                shrinkWrap: true,
-                padding: EdgeInsets.zero,
-                physics: const NeverScrollableScrollPhysics(),
-                childAspectRatio: 1.25,
-                children: [
-                  for (var i = 0; i < headerKpis.length; i++)
-                    _buildHeaderKpi(headerKpis[i]['label'] as String, headerKpis[i]['value'] as String,
-                        headerKpis[i]['icon'] as IconData, _kpiGradients[i % _kpiGradients.length]),
+                const SizedBox(height: 16),
+                AnimatedRadar(
+                  skills: _radarValuesForPosition(pos, stats),
+                  color: Color.lerp(posColor, Colors.white, 0.3)!,
+                ),
+                StatsSectionTitle('Évolution par match', icon: Icons.show_chart_rounded, color: posColor),
+                _buildEvolution(stats, data.chartStats),
+                for (final section in _sectionsForPosition(pos)) ...[
+                  StatsSectionTitle(section['title'] as String,
+                      icon: section['icon'] as IconData, color: section['color'] as Color),
+                  StatBarsCard(
+                    color: section['color'] as Color,
+                    items: [
+                      for (final d in section['stats'] as List<_StatDef>) StatBarItem(d.label, _toInt(stats[d.key]), d.icon),
+                    ],
+                  ),
                 ],
-              ),
-              _sectionTitle('Profil joueur', action: 'See all'),
-              _buildRadarChartSection(stats, pos),
-              _sectionTitle('Évolution par match'),
-              _buildLineChartSection(stats, chartStats),
-              ...sections.map((section) => _buildStatsSection(stats, section)),
-              _sectionTitle('Temps de jeu'),
-              _buildStatItem('Minutes jouées', _toInt(stats['minutesPlayed']).toString(), Icons.timer_outlined, _navy),
-              _buildStatItem('Matchs joués', _toInt(stats['matchesPlayed']).toString(), Icons.sports, _navy),
-            ]),
+                const StatsSectionTitle('Temps de jeu', icon: Icons.timer_outlined, color: Color(0xFF0EA5B7)),
+                StatBarsCard(color: const Color(0xFF0EA5B7), items: [
+                  StatBarItem('Minutes jouées', _toInt(stats['minutesPlayed']), Icons.timer_outlined),
+                  StatBarItem('Matchs joués', _toInt(stats['matchesPlayed']), Icons.sports),
+                ]),
+              ],
+            ),
           );
         },
       ),
@@ -821,46 +562,6 @@ class _PlayerStatsPageState extends State<PlayerStatsPage> {
       case PlayerPosition.autre:     return Icons.person;
     }
   }
-
-  Widget _buildHeaderKpi(String label, String value, IconData icon, List<Color> colors) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
-        boxShadow: [BoxShadow(color: colors.last.withOpacity(0.35), blurRadius: 14, offset: const Offset(0, 6))],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(children: [
-        Positioned(
-          right: -26,
-          bottom: -26,
-          child: Container(width: 110, height: 110, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity(0.12))),
-        ),
-        Positioned(
-          right: 14,
-          bottom: 14,
-          child: Container(width: 36, height: 36, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity(0.16))),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Icon(icon, size: 20, color: Colors.white),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white.withOpacity(0.85))),
-              ),
-            ]),
-            const Spacer(),
-            Text(value, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: Colors.white)),
-          ]),
-        ),
-      ]),
-    );
-  }
 }
 
 // ─── Data container ───────────────────────────────────────────────────────────
@@ -872,62 +573,3 @@ class _StatsData {
   const _StatsData({required this.stats, required this.position, required this.positionRaw, required this.chartStats});
 }
 
-// ─── Radar chart painter ──────────────────────────────────────────────────────
-class RadarChartPainter extends CustomPainter {
-  final Map<String, double> skills;
-  RadarChartPainter({required this.skills});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center    = Offset(size.width / 2, size.height / 2);
-    final radius    = size.width / 2 - 45;
-    final n         = skills.length;
-    final angleStep = 2 * math.pi / n;
-    const primaryColor = Color(0xFF0B2A44);
-
-    // Background rings
-    for (int i = 1; i <= 5; i++) {
-      canvas.drawCircle(center, radius * i / 5,
-        Paint()..color = Colors.grey.withOpacity(0.15)..style = PaintingStyle.stroke..strokeWidth = 1);
-    }
-
-    // Axes
-    for (int i = 0; i < n; i++) {
-      final angle = i * angleStep - math.pi / 2;
-      canvas.drawLine(center, Offset(center.dx + radius * math.cos(angle), center.dy + radius * math.sin(angle)),
-        Paint()..color = Colors.grey.withOpacity(0.25)..strokeWidth = 1);
-    }
-
-    // Data polygon
-    final pts = <Offset>[];
-    for (int i = 0; i < n; i++) {
-      final val   = (skills.values.elementAt(i) / 100).clamp(0.0, 1.0);
-      final angle = i * angleStep - math.pi / 2;
-      pts.add(Offset(center.dx + radius * val * math.cos(angle), center.dy + radius * val * math.sin(angle)));
-    }
-
-    final path = Path()..addPolygon(pts, true);
-    canvas.drawPath(path, Paint()..color = primaryColor.withOpacity(0.15)..style = PaintingStyle.fill);
-    canvas.drawPath(path, Paint()..color = primaryColor..strokeWidth = 2..style = PaintingStyle.stroke);
-
-    for (final pt in pts) {
-      canvas.drawCircle(pt, 5, Paint()..color = primaryColor..style = PaintingStyle.fill);
-    }
-
-    // Labels
-    for (int i = 0; i < n; i++) {
-      final key   = skills.keys.elementAt(i);
-      final angle = i * angleStep - math.pi / 2;
-      final lr    = radius + 28;
-      final lp    = Offset(center.dx + lr * math.cos(angle), center.dy + lr * math.sin(angle));
-      final tp    = TextPainter(
-        text: TextSpan(text: key, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-        textDirection: TextDirection.ltr, textAlign: TextAlign.center,
-      )..layout(maxWidth: 60);
-      tp.paint(canvas, Offset(lp.dx - tp.width / 2, lp.dy - tp.height / 2));
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter old) => true;
-}

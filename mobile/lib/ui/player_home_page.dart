@@ -9,7 +9,7 @@ import '../widgets/home_design.dart';
 import 'player_settings_page.dart';
 import 'main_navigation_wrapper.dart';
 import 'player_goals_page.dart';
-import 'package:fl_chart/fl_chart.dart';
+import '../widgets/animated_line_chart.dart';
 
 class PlayerHomePage extends StatefulWidget {
   final AuthController auth;
@@ -112,13 +112,13 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                 ),
                 SliverToBoxAdapter(
                   child: Transform.translate(
-                    offset: const Offset(0, -28),
+                    offset: const Offset(0, -18),
                     child: Container(
                       decoration: const BoxDecoration(
                         color: Color(0xFFF4F6FA),
                         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
                       ),
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                      padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
                       child: loading
                           ? const Padding(
                               padding: EdgeInsets.symmetric(vertical: 80),
@@ -139,7 +139,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
                                       _statTile(Icons.star_rounded, const Color(0xFFFBBC04), '${statsMap['assists'] ?? 0}', 'Passes D.', () => _goToTab(5)),
                                     ]),
                                     const SizedBox(height: 22),
-                                    if (_tab == 0) ..._seasonTab(perMatch, upcomingMatches, recentMatches, upcomingTrainings, teamMap['id'])
+                                    if (_tab == 0) ..._seasonTab(position, perMatch, upcomingMatches, recentMatches, upcomingTrainings, teamMap['id'])
                                     else ..._profileTab(),
                                   ],
                                 ),
@@ -162,7 +162,7 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
       decoration: const BoxDecoration(
         gradient: LinearGradient(colors: [_navy, _navy2], begin: Alignment.topCenter, end: Alignment.bottomCenter),
       ),
-      padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 12, 8, 42),
+      padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 12, 8, 30),
       child: Row(children: [
         Container(
           padding: const EdgeInsets.all(2.5),
@@ -275,18 +275,10 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
 
   // ── Onglet « Ma saison » ───────────────────────────────────────────────────
 
-  List<Widget> _seasonTab(List<Map<String, dynamic>> perMatch, List<Map<String, dynamic>> upcoming,
+  List<Widget> _seasonTab(String position, List<Map<String, dynamic>> perMatch, List<Map<String, dynamic>> upcoming,
       List<Map<String, dynamic>> recent, List<Map<String, dynamic>> trainings, dynamic teamId) {
     return [
-      Row(children: [
-        const Expanded(
-          child: Text('Mes dernières performances',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF202124))),
-        ),
-        Text('Buts + passes', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-      ]),
-      const SizedBox(height: 12),
-      _performanceChart(perMatch),
+      _performanceChart(perMatch, _roleMetric(position)),
       const SizedBox(height: 26),
       HomeSectionHeader('Prochains matchs', Icons.sports_soccer, onSeeAll: () => _goToTab(2)),
       const SizedBox(height: 12),
@@ -311,89 +303,24 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     ];
   }
 
-  Widget _performanceChart(List<Map<String, dynamic>> perMatch) {
+  Widget _performanceChart(List<Map<String, dynamic>> perMatch, _RoleMetric metric) {
     final last = perMatch.length > 8 ? perMatch.sublist(perMatch.length - 8) : perMatch;
-    if (last.isEmpty) return _emptyCard(icon: Icons.bar_chart, message: 'Aucun match joué pour le moment');
-    final values = last.map((m) => ((m['goals'] ?? 0) as num) + ((m['assists'] ?? 0) as num)).toList();
-    final maxV = values.fold<num>(0, (a, b) => b > a ? b : a);
-    final top = (maxV < 3 ? 3 : maxV + 1).toDouble();
-    Color barColor(Map<String, dynamic> m) {
-      switch (m['result']) {
-        case 'V':
-          return const Color(0xFF34A853);
-        case 'D':
-          return const Color(0xFFEA4335);
-        default:
-          return const Color(0xFF2BA4B8);
-      }
-    }
-
-    return Container(
-      height: 190,
-      padding: const EdgeInsets.fromLTRB(8, 16, 14, 8),
-      decoration: _whiteCard,
-      child: BarChart(BarChartData(
-        maxY: top,
-        alignment: BarChartAlignment.spaceAround,
-        borderData: FlBorderData(show: false),
-        gridData: FlGridData(
-          show: true,
-          drawVerticalLine: false,
-          horizontalInterval: 1,
-          getDrawingHorizontalLine: (_) => const FlLine(color: Color(0xFFEDEFF3), strokeWidth: 1),
-        ),
-        barTouchData: BarTouchData(
-          touchTooltipData: BarTouchTooltipData(
-            getTooltipColor: (_) => const Color(0xFF202124),
-            getTooltipItem: (g, _, rod, __) {
-              final m = last[g.x];
-              return BarTooltipItem(
-                'vs ${m['opponent']}\n${m['goals'] ?? 0} but(s) · ${m['assists'] ?? 0} passe(s)',
-                const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
-              );
-            },
-          ),
-        ),
-        titlesData: FlTitlesData(
-          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          leftTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 24,
-              interval: 1,
-              getTitlesWidget: (v, _) => Text(v.toInt().toString(),
-                  style: const TextStyle(fontSize: 10, color: Color(0xFF9AA0A6))),
-            ),
-          ),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 22,
-              getTitlesWidget: (v, _) {
-                final m = last[v.toInt()];
-                return Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(m['result']?.toString() ?? '',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: barColor(m))),
-                );
-              },
-            ),
-          ),
-        ),
-        barGroups: [
-          for (var i = 0; i < last.length; i++)
-            BarChartGroupData(x: i, barRods: [
-              BarChartRodData(
-                toY: values[i] == 0 ? 0.15 : values[i].toDouble(),
-                width: 20,
-                color: barColor(last[i]),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-                backDrawRodData: BackgroundBarChartRodData(show: true, toY: top, color: const Color(0xFFF4F6FA)),
-              ),
-            ]),
-        ],
-      )),
+    if (last.isEmpty) return _emptyCard(icon: Icons.show_chart, message: 'Aucun match joué pour le moment');
+    Color resultColor(Map<String, dynamic> m) => m['result'] == 'V'
+        ? const Color(0xFF4ADE80)
+        : m['result'] == 'D'
+            ? const Color(0xFFF87171)
+            : const Color(0xFF94A3B8);
+    return AnimatedLineChart(
+      title: 'Mes dernières performances',
+      description: metric.label,
+      labels: [for (final m in last) (m['result'] ?? '').toString()],
+      values: [for (final m in last) metric.value(m).toDouble()],
+      color: metric.lineColor,
+      lowerIsBetter: metric.lowerIsBetter,
+      labelColor: (i) => resultColor(last[i]),
+      tooltipTitle: (i) => 'vs ${last[i]['opponent']} (${last[i]['goalsFor'] ?? 0}-${last[i]['goalsAgainst'] ?? 0})',
+      tooltipBody: (i) => metric.tooltip(last[i]),
     );
   }
 
@@ -616,4 +543,75 @@ class _PlayerDashData {
   final List<Map<String, dynamic>> trainings;
   _PlayerDashData(
       {required this.profile, required this.stats, required this.trainings});
+}
+// ── Statistique du graphique selon le poste ───────────────────────────────────
+
+class _RoleMetric {
+  final String label;
+  final num Function(Map<String, dynamic>) value;
+  final Color Function(Map<String, dynamic>) color;
+  final String Function(Map<String, dynamic>) tooltip;
+  final Color lineColor;
+  final bool lowerIsBetter;
+  const _RoleMetric(this.label, this.value, this.color, this.tooltip, {this.lineColor = const Color(0xFF60A5FA), this.lowerIsBetter = false});
+}
+
+num _n(dynamic v) => v is num ? v : num.tryParse('${v ?? 0}') ?? 0;
+
+Color _concededColor(Map<String, dynamic> m) {
+  final ga = _n(m['goalsAgainst']);
+  if (ga == 0) return const Color(0xFF34A853);
+  if (ga == 1) return const Color(0xFFF9AB00);
+  return const Color(0xFFEA4335);
+}
+
+_RoleMetric _roleMetric(String position) {
+  final p = position.toLowerCase();
+  String plural(num n, String s) => '$n $s${n > 1 ? 's' : ''}';
+
+  if (p.contains('gardien') || p == 'gk' || p.contains('goal')) {
+    return _RoleMetric(
+      'Buts encaissés',
+      (m) => _n(m['goalsAgainst']),
+      _concededColor,
+      (m) => _n(m['goalsAgainst']) == 0 ? 'Clean sheet !' : plural(_n(m['goalsAgainst']), 'but encaissé').replaceAll('buts encaissé', 'buts encaissés'),
+      lineColor: const Color(0xFFFBBF24), lowerIsBetter: true
+    );
+  }
+  if (p.contains('défen') || p.contains('defen') || p.contains('latéral') || p.contains('lateral') || ['cb', 'lb', 'rb', 'def'].contains(p)) {
+    return _RoleMetric(
+      'Buts encaissés (équipe)',
+      (m) => _n(m['goalsAgainst']),
+      _concededColor,
+      (m) => _n(m['goalsAgainst']) == 0
+          ? 'Clean sheet de la défense'
+          : '${_n(m['goalsAgainst'])} encaissé(s) · ${plural(_n(m['goals']), 'but')}',
+      lineColor: const Color(0xFF2DD4BF), lowerIsBetter: true
+    );
+  }
+  if (p.contains('milieu') || ['cm', 'cdm', 'cam', 'mid'].contains(p)) {
+    return _RoleMetric(
+      'Passes décisives',
+      (m) => _n(m['assists']),
+      (m) => const Color(0xFF7C4DFF),
+      (m) => '${plural(_n(m['assists']), 'passe')} déc. · ${plural(_n(m['goals']), 'but')}',
+      lineColor: const Color(0xFFA78BFA)
+    );
+  }
+  if (p.contains('attaq') || p.contains('avant') || p.contains('ailier') || ['st', 'fw', 'lw', 'rw', 'att'].contains(p)) {
+    return _RoleMetric(
+      'Buts marqués',
+      (m) => _n(m['goals']),
+      (m) => const Color(0xFF1A73E8),
+      (m) => '${plural(_n(m['goals']), 'but')} · ${plural(_n(m['assists']), 'passe')} déc.',
+      lineColor: const Color(0xFF60A5FA)
+    );
+  }
+  return _RoleMetric(
+    'Buts + passes',
+    (m) => _n(m['goals']) + _n(m['assists']),
+    (m) => const Color(0xFF2BA4B8),
+    (m) => '${plural(_n(m['goals']), 'but')} · ${plural(_n(m['assists']), 'passe')} déc.',
+    lineColor: const Color(0xFF38BDF8),
+  );
 }
