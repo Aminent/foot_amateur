@@ -1,3 +1,4 @@
+import '../widgets/badge_medal.dart';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 
@@ -239,18 +240,7 @@ class _BadgeMedal extends StatelessWidget {
         ),
         child: Column(children: [
           Stack(clipBehavior: Clip.none, children: [
-            Container(
-              width: 54,
-              height: 54,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: diagonal(g),
-                border: Border.all(color: Colors.white, width: 3),
-                boxShadow: [BoxShadow(color: g.first.withOpacity(0.4), blurRadius: 10, offset: const Offset(0, 4))],
-              ),
-              child: _iconWidget(badge['icon'] as String?, type, Colors.white, size: 24),
-            ),
+            BadgeMedal(type: type, rarity: rarity, size: 54),
             if (count > 1)
               Positioned(
                 right: -8,
@@ -310,18 +300,7 @@ void _showBadge(BuildContext context, Map<String, dynamic> badge) {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2))),
           const SizedBox(height: 20),
-          Container(
-            width: 84,
-            height: 84,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: diagonal(g),
-              border: Border.all(color: Colors.white, width: 4),
-              boxShadow: [BoxShadow(color: g.first.withOpacity(0.45), blurRadius: 18, offset: const Offset(0, 6))],
-            ),
-            child: _iconWidget(badge['icon'] as String?, type, Colors.white, size: 38),
-          ),
+          BadgeMedal(type: type, rarity: rarity, size: 84),
           const SizedBox(height: 14),
           Text(name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: HomePalette.title)),
           const SizedBox(height: 8),
@@ -378,7 +357,6 @@ class _RewardCard extends StatelessWidget {
     final awardedBy = reward['awardedBy'] as String? ?? 'Système';
     final tournamentName = reward['tournamentName'] as String?;
     final dateRaw = reward['date'] as String?;
-    final iconStr = reward['icon'] as String?;
 
     final color = _categoryColor(category);
 
@@ -406,15 +384,7 @@ class _RewardCard extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             // icon
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: color.withAlpha(25),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: color.withAlpha(60)),
-              ),
-              child: _iconWidget(iconStr, type, color, size: 28),
-            ),
+            BadgeMedal(type: type, rarity: reward['rarity'] as String?, size: 52),
             const SizedBox(width: 14),
 
             // info
@@ -567,13 +537,6 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-/// Displays icon: emoji string if available, otherwise MaterialIcon fallback.
-Widget _iconWidget(String? iconStr, String type, Color color, {double size = 24}) {
-  if (iconStr != null && iconStr.trim().isNotEmpty) {
-    return Text(iconStr, style: TextStyle(fontSize: size));
-  }
-  return Icon(_typeIcon(type), color: color, size: size);
-}
 
 // ── lookup maps ───────────────────────────────────────────────────────────────
 

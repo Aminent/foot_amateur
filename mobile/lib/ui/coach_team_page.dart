@@ -1,3 +1,4 @@
+import '../widgets/badge_medal.dart';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'dart:math' as math;
@@ -421,7 +422,7 @@ class _CoachTeamPageState extends State<CoachTeamPage> {
               boxShadow: [BoxShadow(color: color.withAlpha(50), blurRadius: 10, offset: const Offset(0, 3))],
             ),
             alignment: Alignment.center,
-            child: Text(r['icon'] as String? ?? '🏅', style: const TextStyle(fontSize: 28)),
+            child: BadgeMedal(type: r['type'] as String?, rarity: r['rarity'] as String?, size: 40),
           ),
           const SizedBox(height: 6),
           Text(player,
@@ -449,7 +450,7 @@ class _CoachTeamPageState extends State<CoachTeamPage> {
         height: 44,
         decoration: BoxDecoration(shape: BoxShape.circle, color: color.withAlpha(30), border: Border.all(color: color, width: 2)),
         alignment: Alignment.center,
-        child: Text(r['icon'] as String? ?? '🏅', style: const TextStyle(fontSize: 20)),
+        child: BadgeMedal(type: r['type'] as String?, rarity: r['rarity'] as String?, size: 28),
       ),
       title: Text(r['name'] as String? ?? '—', style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text([r['_playerName'] ?? '—', if (date.isNotEmpty) date].join(' • ')),
@@ -842,7 +843,6 @@ class _PlayerProfilePageState extends State<_PlayerProfilePage> {
           final rarity = b['rarity'] as String? ?? 'common';
           final meta = _rarityMeta[rarity] ?? _rarityMeta['common']!;
           final color = meta['color'] as Color;
-          final icon = b['icon'] as String? ?? '🏅';
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
@@ -851,7 +851,7 @@ class _PlayerProfilePageState extends State<_PlayerProfilePage> {
               border: Border.all(color: color.withOpacity(0.5), width: 1.5),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(icon, style: const TextStyle(fontSize: 18)),
+              BadgeMedal(type: b['type'] as String?, rarity: rarity, size: 26),
               const SizedBox(width: 8),
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(b['name'] as String? ?? '—',

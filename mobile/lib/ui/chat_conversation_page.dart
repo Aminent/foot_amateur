@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
+import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 
 import '../state/auth_controller.dart';
 import '../services/chat_service.dart';
@@ -161,447 +162,372 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
     }
   }
 
+  // ── Design inspiré de la maquette « mobile chat » ─────────────────────────────
+
+  static const _header = Color(0xFF0B3C8C);
+  static const _wallpaper = Color(0xFFEEF2F8);
+  static const _mine = Color(0xFFD6E6FF);
+  static const _accent = Color(0xFF1A73E8);
+  static const _ink = Color(0xFF111B21);
+
+  bool _showEmoji = false;
+
+  String get _myId => widget.auth.user?.id.toString() ?? '';
+
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    
+    final teamName = widget.otherUser is Map ? (widget.otherUser['name'] ?? widget.otherUser['teamName']) : null;
+    final title = (teamName is String && teamName.isNotEmpty) ? teamName : 'Chat d\'équipe';
+    final senders = _messages.map((m) => m.sender.id.toString()).toSet().length;
+    final subtitle = _isLoading
+        ? 'connexion…'
+        : senders > 0
+            ? '$senders participant${senders > 1 ? 's' : ''} · ${_messages.length} message${_messages.length > 1 ? 's' : ''}'
+            : 'Équipe';
+
     return Scaffold(
-      backgroundColor: colorScheme.surface,
+      backgroundColor: _wallpaper,
       appBar: AppBar(
-        title: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [colorScheme.primary, colorScheme.secondary],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: [
-                  BoxShadow(
-                    color: colorScheme.primary.withOpacity(0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Lottie.asset(
-                'assets/Chat.json',
-                height: 32,
-                width: 32,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Chat d\'équipe',
-                    style: TextStyle(
-                      color: colorScheme.onPrimary,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (widget.otherUser is Map && widget.otherUser['position'] != null)
-                    Text(
-                      widget.otherUser['position'],
-                      style: TextStyle(
-                        color: colorScheme.onPrimary.withOpacity(0.9),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: colorScheme.primary,
-        foregroundColor: colorScheme.onPrimary,
+        backgroundColor: _header,
+        foregroundColor: Colors.white,
         elevation: 0,
-        centerTitle: false,
-      ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              colorScheme.surface,
-              colorScheme.surfaceContainerLow,
-            ],
-          ),
+        titleSpacing: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () => Navigator.maybePop(context),
         ),
-        child: Column(
-          children: [
-            Expanded(
-              child: _isLoading
-                  ? _buildLoadingState()
-                  : _messages.isEmpty
-                      ? _buildEmptyState()
-                      : _buildMessagesList(),
+        title: Row(children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white.withOpacity(0.15),
+              border: Border.all(color: Colors.white.withOpacity(0.35), width: 1.5),
             ),
-            _buildMessageInput(),
-          ],
-        ),
+            child: const Icon(Icons.groups_rounded, color: Colors.white, size: 22),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 2),
+              Text(subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Colors.white.withOpacity(0.75), fontSize: 12, fontWeight: FontWeight.w500)),
+            ]),
+          ),
+        ]),
+        actions: [
+          IconButton(
+            tooltip: 'Actualiser',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _loadMessages,
+          ),
+        ],
       ),
+      body: Column(children: [
+        Expanded(
+          child: Stack(children: [
+            const Positioned.fill(child: CustomPaint(painter: _WallpaperPainter())),
+            _isLoading
+                ? _buildLoadingState()
+                : _messages.isEmpty
+                    ? _buildEmptyState()
+                    : _buildMessagesList(),
+          ]),
+        ),
+        _buildMessageInput(),
+        if (_showEmoji)
+          SizedBox(
+            height: 280,
+            child: EmojiPicker(
+              textEditingController: _messageController,
+              onEmojiSelected: (_, __) => setState(() {}),
+            ),
+          ),
+      ]),
     );
   }
 
   Widget _buildLoadingState() {
-    final colorScheme = Theme.of(context).colorScheme;
+    return const Center(child: CircularProgressIndicator(color: _accent, strokeWidth: 3));
+  }
+
+  Widget _buildEmptyState() {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 80,
-            height: 80,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [colorScheme.primary, colorScheme.secondary],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: colorScheme.primary.withOpacity(0.3),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: const Center(
-              child: CircularProgressIndicator(
-                strokeWidth: 3,
-                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            'Chargement du chat...',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
+      child: Container(
+        margin: const EdgeInsets.all(32),
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+        decoration: BoxDecoration(color: Colors.white.withOpacity(0.92), borderRadius: BorderRadius.circular(20)),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Lottie.asset('assets/start_conversation.json', height: 120, width: 120),
+          const SizedBox(height: 12),
+          const Text('Commencez la conversation',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: _ink)),
+          const SizedBox(height: 6),
+          Text('Envoyez votre premier message à l\'équipe',
+              textAlign: TextAlign.center, style: TextStyle(color: Colors.grey[600])),
+        ]),
       ),
     );
   }
 
-  Widget _buildEmptyState() {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Lottie.asset(
-            'assets/start_conversation.json',
-            height: 150,
-            width: 150,
-          ),
-          const SizedBox(height: 24),
-          Text(
-            'Commencez la conversation',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Envoyez votre premier message à l\'équipe',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
+  String _dayLabel(DateTime d) {
+    final now = DateTime.now();
+    final a = DateTime(now.year, now.month, now.day);
+    final b = DateTime(d.year, d.month, d.day);
+    final diff = a.difference(b).inDays;
+    if (diff == 0) return "Aujourd'hui";
+    if (diff == 1) return 'Hier';
+    const m = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+    return '${d.day} ${m[d.month - 1]} ${d.year}';
   }
 
   Widget _buildMessagesList() {
     return ListView.builder(
       controller: _scrollController,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
       itemCount: _messages.length,
       itemBuilder: (context, index) {
         final message = _messages[index];
-        final isFromCurrentUser = _chatService.isFromCurrentUser(message, widget.auth.user?.id.toString() ?? '');
-        
-        return _buildMessageBubble(message, isFromCurrentUser);
+        final mine = _chatService.isFromCurrentUser(message, _myId);
+        final prev = index > 0 ? _messages[index - 1] : null;
+        final local = message.createdAt.toLocal();
+        final newDay = prev == null || _dayLabel(prev.createdAt.toLocal()) != _dayLabel(local);
+        final sameSenderAsPrev = !newDay && prev.sender.id == message.sender.id;
+        return Column(children: [
+          if (newDay)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.95),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 3)],
+                ),
+                child: Text(_dayLabel(local),
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF54656F))),
+              ),
+            ),
+          TweenAnimationBuilder<double>(
+            key: ValueKey(message.id),
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutBack,
+            builder: (_, t, child) => Opacity(
+              opacity: t.clamp(0.0, 1.0),
+              child: Transform.translate(
+                offset: Offset(0, 8 * (1 - t)),
+                child: Transform.scale(scale: 0.96 + 0.04 * t, child: child),
+              ),
+            ),
+            child: _buildMessageBubble(message, mine, showTail: !sameSenderAsPrev),
+          ),
+        ]);
       },
     );
   }
 
-  Widget _buildMessageBubble(TeamChatMessage message, bool isFromCurrentUser) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isRead = _chatService.isMessageRead(message, widget.auth.user?.id.toString() ?? '');
-    
-    final displayName = _chatService.getDisplayName(message.sender);
-    final senderName = displayName.isNotEmpty ? displayName : 'Inconnu';
-    
+  Color _nameColor(String seed) {
+    const palette = [
+      Color(0xFF1A73E8), Color(0xFFD93025), Color(0xFF188038), Color(0xFF9334E6),
+      Color(0xFFE37400), Color(0xFF007B83), Color(0xFFC5221F), Color(0xFF3949AB),
+    ];
+    return palette[seed.hashCode.abs() % palette.length];
+  }
+
+  Widget _buildMessageBubble(TeamChatMessage message, bool mine, {bool showTail = true}) {
+    final senderName = _chatService.getDisplayName(message.sender);
+    final name = senderName.isNotEmpty ? senderName : 'Inconnu';
+    final readByOthers = message.readBy.any((id) => id != _myId && id != message.sender.id.toString());
+    final r = const Radius.circular(14);
+    final tail = const Radius.circular(3);
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: EdgeInsets.only(top: showTail ? 6 : 2),
       child: Row(
-        mainAxisAlignment: isFromCurrentUser ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: mine ? MainAxisAlignment.end : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (!isFromCurrentUser) ...[
-            Tooltip(
-              message: senderName,
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: colorScheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.08),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
-                ),
-                child: Center(
-                  child: Text(
-                    senderName.isNotEmpty ? senderName[0].toUpperCase() : '?',
-                    style: const TextStyle(
-                      color: Colors.black87,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-              ),
+          if (!mine) ...[
+            SizedBox(
+              width: 30,
+              child: showTail
+                  ? CircleAvatar(
+                      radius: 14,
+                      backgroundColor: _nameColor(name).withOpacity(0.15),
+                      child: Text(name[0].toUpperCase(),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _nameColor(name))),
+                    )
+                  : null,
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 4),
           ],
           Flexible(
             child: Container(
-              constraints: BoxConstraints(
-                maxWidth: MediaQuery.of(context).size.width * 0.7,
-              ),
+              constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+              padding: const EdgeInsets.fromLTRB(10, 6, 8, 5),
               decoration: BoxDecoration(
-                color: isFromCurrentUser ? colorScheme.primary : colorScheme.surfaceContainerHigh,
+                color: mine ? _mine : Colors.white,
                 borderRadius: BorderRadius.only(
-                  topLeft: const Radius.circular(18),
-                  topRight: const Radius.circular(18),
-                  bottomLeft: isFromCurrentUser ? const Radius.circular(18) : const Radius.circular(4),
-                  bottomRight: isFromCurrentUser ? const Radius.circular(4) : const Radius.circular(18),
+                  topLeft: !mine && showTail ? tail : r,
+                  topRight: mine && showTail ? tail : r,
+                  bottomLeft: r,
+                  bottomRight: r,
                 ),
-                border: Border.all(
-                  color: isFromCurrentUser ? Colors.transparent : colorScheme.outlineVariant,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: isFromCurrentUser 
-                        ? colorScheme.primary.withOpacity(0.2)
-                        : Colors.black.withOpacity(0.06),
-                    blurRadius: 6,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
+                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 2, offset: const Offset(0, 1))],
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (!mine && showTail)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Text(name,
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _nameColor(name))),
+                  ),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  spacing: 8,
                   children: [
-                    if (!isFromCurrentUser)
-                      Text(
-                        senderName,
-                        style: TextStyle(
-                          color: colorScheme.onSurfaceVariant,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    if (!isFromCurrentUser) const SizedBox(height: 3),
-                    Text(
-                      message.message,
-                      style: TextStyle(
-                        color: isFromCurrentUser ? colorScheme.onPrimary : colorScheme.onSurface,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        height: 1.3,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Text(
-                          _chatService.formatMessageTime(message.createdAt),
-                          style: TextStyle(
-                            color: isFromCurrentUser 
-                                ? colorScheme.onPrimary.withOpacity(0.7)
-                                : colorScheme.onSurfaceVariant,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        if (!isRead && !isFromCurrentUser) ...[
+                    Text(message.message, style: const TextStyle(fontSize: 15, height: 1.3, color: _ink)),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text(_chatService.formatMessageTime(message.createdAt),
+                            style: TextStyle(
+                                fontSize: 10.5,
+                                color: mine ? const Color(0xFF4A6A9A) : const Color(0xFF8696A0))),
+                        if (mine) ...[
                           const SizedBox(width: 3),
-                          Icon(
-                            Icons.done_all,
-                            size: 12,
-                            color: isFromCurrentUser 
-                                ? colorScheme.onPrimary.withOpacity(0.7)
-                                : colorScheme.onSurfaceVariant,
-                          ),
+                          Icon(Icons.done_all_rounded,
+                              size: 15, color: readByOthers ? const Color(0xFF34B7F1) : const Color(0xFF8696A0)),
                         ],
-                      ],
+                      ]),
                     ),
                   ],
                 ),
-              ),
+              ]),
             ),
           ),
-          if (isFromCurrentUser) const SizedBox(width: 6),
-          if (isFromCurrentUser)
-            Tooltip(
-              message: message.sender.name,
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.08),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
-                ),
-                child: Center(
-                  child: Text(
-                    message.sender.name.isNotEmpty ? message.sender.name[0].toUpperCase() : '?',
-                    style: const TextStyle(
-                      color: Colors.black87,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );
   }
 
   Widget _buildMessageInput() {
-    final colorScheme = Theme.of(context).colorScheme;
+    final hasText = _messageController.text.trim().isNotEmpty;
     return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(24),
-          topRight: Radius.circular(24),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 20,
-            offset: const Offset(0, -8),
-          ),
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 10,
-            offset: const Offset(0, -4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Container(
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(25),
-                border: Border.all(
-                  color: colorScheme.outlineVariant,
-                  width: 1,
-                ),
-              ),
-              child: TextField(
-                controller: _messageController,
-                decoration: InputDecoration(
-                  hintText: 'Tapez votre message...',
-                  border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 14,
-                  ),
-                  hintStyle: TextStyle(
-                    color: colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                maxLines: null,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) => _sendMessage(),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Container(
+      color: _wallpaper,
+      padding: EdgeInsets.fromLTRB(8, 6, 8, _showEmoji ? 6 : MediaQuery.of(context).padding.bottom + 8),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Expanded(
+          child: Container(
             decoration: BoxDecoration(
-              gradient: _isSending 
-                  ? LinearGradient(
-                      colors: [colorScheme.outline, colorScheme.outlineVariant],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    )
-                  : LinearGradient(
-                      colors: [colorScheme.primary, colorScheme.primaryContainer],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-              borderRadius: BorderRadius.circular(25),
-              boxShadow: [
-                BoxShadow(
-                  color: _isSending 
-                      ? Colors.transparent
-                      : colorScheme.primary.withOpacity(0.4),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(26),
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 3, offset: const Offset(0, 1))],
             ),
-            child: IconButton(
-              onPressed: _isSending ? null : _sendMessage,
-              icon: _isSending
-                  ? SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                      ),
-                    )
-                  : const Icon(
-                      Icons.send_rounded,
-                      color: Colors.white,
-                      size: 22,
-                    ),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              IconButton(
+                onPressed: () {
+                  FocusScope.of(context).unfocus();
+                  setState(() => _showEmoji = !_showEmoji);
+                },
+                icon: Icon(_showEmoji ? Icons.keyboard_rounded : Icons.emoji_emotions_outlined,
+                    color: const Color(0xFF54656F)),
+              ),
+              Expanded(
+                child: TextField(
+                  controller: _messageController,
+                  onTap: () {
+                    if (_showEmoji) setState(() => _showEmoji = false);
+                  },
+                  onChanged: (_) => setState(() {}),
+                  minLines: 1,
+                  maxLines: 5,
+                  textCapitalization: TextCapitalization.sentences,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _sendMessage(),
+                  style: const TextStyle(fontSize: 16, color: _ink),
+                  decoration: const InputDecoration(
+                    hintText: 'Message',
+                    hintStyle: TextStyle(color: Color(0xFF8696A0)),
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding: EdgeInsets.symmetric(vertical: 13),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+            ]),
+          ),
+        ),
+        const SizedBox(width: 6),
+        AnimatedScale(
+          scale: hasText || _isSending ? 1 : 0.9,
+          duration: const Duration(milliseconds: 150),
+          child: Material(
+            color: hasText ? _accent : const Color(0xFF8AB4F8),
+            shape: const CircleBorder(),
+            elevation: 1,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: _isSending || !hasText ? null : _sendMessage,
+              child: SizedBox(
+                width: 50,
+                height: 50,
+                child: Center(
+                  child: _isSending
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                        )
+                      : const Icon(Icons.send_rounded, color: Colors.white, size: 22),
+                ),
+              ),
             ),
           ),
-        ],
-      ),
+        ),
+      ]),
     );
   }
+}
+
+/// Fond discret à motifs (ballons et points) façon papier peint de messagerie.
+class _WallpaperPainter extends CustomPainter {
+  const _WallpaperPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final dot = Paint()..color = const Color(0xFF0B3C8C).withOpacity(0.045);
+    final ring = Paint()
+      ..color = const Color(0xFF0B3C8C).withOpacity(0.05)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    const step = 56.0;
+    var row = 0;
+    for (double y = 12; y < size.height; y += step, row++) {
+      final offset = row.isEven ? 0.0 : step / 2;
+      for (double x = 12 + offset; x < size.width; x += step) {
+        if (((x + y) ~/ step) % 3 == 0) {
+          canvas.drawCircle(Offset(x, y), 7, ring);
+          canvas.drawCircle(Offset(x, y), 2, dot);
+        } else {
+          canvas.drawCircle(Offset(x, y), 2.2, dot);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

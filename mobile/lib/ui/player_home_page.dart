@@ -162,59 +162,57 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
       decoration: const BoxDecoration(
         gradient: LinearGradient(colors: [_navy, _navy2], begin: Alignment.topCenter, end: Alignment.bottomCenter),
       ),
-      padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 8, 16, 52),
-      child: Column(children: [
-        Row(children: [
-          const SizedBox(width: 48),
-          const Spacer(),
-          Stack(clipBehavior: Clip.none, children: [
-            IconButton(
-              onPressed: _openSettings,
-              icon: const Icon(Icons.notifications_none_rounded, color: Colors.white, size: 26),
-            ),
-            if (_notifCount > 0)
-              Positioned(
-                right: 8,
-                top: 8,
-                child: Container(
-                  width: 9,
-                  height: 9,
-                  decoration: const BoxDecoration(color: Color(0xFFEA4335), shape: BoxShape.circle),
-                ),
-              ),
-          ]),
-        ]),
+      padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 12, 8, 42),
+      child: Row(children: [
         Container(
-          padding: const EdgeInsets.all(4),
+          padding: const EdgeInsets.all(2.5),
           decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
           child: CircleAvatar(
-            radius: 48,
+            radius: 28,
             backgroundColor: const Color(0xFFE8EEF9),
             backgroundImage: hasPhoto ? NetworkImage(avatar) : null,
             child: hasPhoto
                 ? null
                 : Text(initialsOf(name),
-                    style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, color: _navy)),
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: _navy)),
           ),
         ),
-        const SizedBox(height: 14),
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Flexible(
-            child: Text(name,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Flexible(
+                child: Text(name,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700)),
+              ),
+              if (captain) ...[const SizedBox(width: 6), const Icon(Icons.star_rounded, color: Color(0xFFFBBC04), size: 18)],
+            ]),
+            const SizedBox(height: 3),
+            Text(
+              [if (subtitle.isNotEmpty) subtitle, if (club.isNotEmpty) club].join('  ·  '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: Colors.white.withOpacity(0.75), fontSize: 13),
+            ),
+          ]),
+        ),
+        Stack(clipBehavior: Clip.none, children: [
+          IconButton(
+            onPressed: _openSettings,
+            icon: const Icon(Icons.notifications_none_rounded, color: Colors.white, size: 26),
           ),
-          if (captain) ...[const SizedBox(width: 6), const Icon(Icons.star_rounded, color: Color(0xFFFBBC04), size: 20)],
+          if (_notifCount > 0)
+            Positioned(
+              right: 10,
+              top: 10,
+              child: Container(
+                width: 9,
+                height: 9,
+                decoration: const BoxDecoration(color: Color(0xFFEA4335), shape: BoxShape.circle),
+              ),
+            ),
         ]),
-        if (subtitle.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Text(subtitle, style: TextStyle(color: Colors.white.withOpacity(0.75), fontSize: 14)),
-        ],
-        if (club.isNotEmpty) ...[
-          const SizedBox(height: 2),
-          Text(club, style: TextStyle(color: Colors.white.withOpacity(0.55), fontSize: 12)),
-        ],
       ]),
     );
   }

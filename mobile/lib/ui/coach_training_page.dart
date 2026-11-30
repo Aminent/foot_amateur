@@ -7,6 +7,7 @@ import '../theme/app_theme.dart';
 import '../services/coach_service.dart';
 import '../services/api_client.dart';
 import 'training_attendance_page.dart';
+import '../widgets/training_design.dart';
 
 class CoachTrainingPage extends StatefulWidget {
   final AuthController auth;
@@ -50,32 +51,16 @@ class _CoachTrainingPageState extends State<CoachTrainingPage> {
 
   // ── type helpers ─────────────────────────────────────────────────────────────
 
-  Color _typeColor(String? type) {
-    switch (type?.toLowerCase()) {
-      case 'technique': return Colors.blue;
-      case 'tactique':  return Colors.purple;
-      case 'physique':  return Colors.orange;
-      case 'match':     return Colors.green;
-      default:          return const Color(0xFF55C1CF);
-    }
-  }
 
-  IconData _typeIcon(String? type) {
-    switch (type?.toLowerCase()) {
-      case 'technique': return Icons.sports_soccer;
-      case 'tactique':  return Icons.map;
-      case 'physique':  return Icons.directions_run;
-      case 'match':     return Icons.emoji_events;
-      default:          return Icons.fitness_center;
-    }
-  }
 
   // ── build ─────────────────────────────────────────────────────────────────────
+
+  DateTime? _selectedDay;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFF4F6FA),
       appBar: AppBar(
         title: const Text('Séances d\'entraînement'),
         backgroundColor: const Color(0xFF0F172A),
@@ -91,362 +76,208 @@ class _CoachTrainingPageState extends State<CoachTrainingPage> {
             }
           },
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: 'Nouvelle séance',
-            onPressed: () => _openForm(null),
-          ),
-        ],
       ),
+      floatingActionButton: _loading || _error != null
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _openForm(null),
+              backgroundColor: const Color(0xFF0F172A),
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Nouvelle séance', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFF55C1CF)))
+          ? const Center(child: CircularProgressIndicator(color: Color(0xFF1A73E8)))
           : _error != null
               ? _buildError()
-              : Column(
-                  children: [
-                    _buildFilterBar(),
-                    Expanded(child: _buildList()),
-                  ],
-                ),
+              : _buildList(),
     );
   }
 
-  // ── filter bar ────────────────────────────────────────────────────────────────
+  // ── filtres ──────────────────────────────────────────────────────────────────
 
   Widget _buildFilterBar() {
-    final all       = _sessions.length;
+    final all = _sessions.length;
     final scheduled = _sessions.where((s) => s['statusRaw'] == 'scheduled').length;
     final completed = _sessions.where((s) => s['statusRaw'] == 'completed').length;
-
-    return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Row(
-        children: [
-          _filterChip('all',       'Toutes ($all)',          Colors.blueGrey),
-          const SizedBox(width: 8),
-          _filterChip('scheduled', 'À venir ($scheduled)',   Colors.orange),
-          const SizedBox(width: 8),
-          _filterChip('completed', 'Terminées ($completed)', Colors.green),
-        ],
-      ),
-    );
-  }
-
-  Widget _filterChip(String key, String label, Color color) {
-    final active = _filter == key;
-    return GestureDetector(
-      onTap: () => setState(() => _filter = key),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: active ? color : color.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: active ? color : color.withOpacity(0.25)),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: active ? Colors.white : color,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-    );
-  }
-  // ── list ──────────────────────────────────────────────────────────────────────
-  
-  Widget _buildList() {
-    final list = _filtered;
-    if (list.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: _loadSessions,
-        child: ListView(
-          children: [
-            SizedBox(
-              height: MediaQuery.of(context).size.height * 0.55,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SizedBox(
-                    width: 140,
-                    height: 140,
-                    child: Lottie.asset('assets/empty_state.json'),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    _filter == 'all'
-                        ? 'Aucune séance programmée'
-                        : _filter == 'scheduled'
-                            ? 'Aucune séance à venir'
-                            : 'Aucune séance terminée',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Appuyez sur + pour créer une séance',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                  ),
-                  const SizedBox(height: 24),
-                  ElevatedButton.icon(
-                    onPressed: () => _openForm(null),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Créer une séance'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF55C1CF),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                  ),
-                ],
-              ),
+    Widget seg(String key, String label, int n) {
+      final sel = _filter == key;
+      return Expanded(
+        child: GestureDetector(
+          onTap: () => setState(() => _filter = key),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              color: sel ? Colors.white : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: sel ? [BoxShadow(color: Colors.black.withAlpha(15), blurRadius: 6, offset: const Offset(0, 2))] : null,
             ),
-          ],
+            child: Column(children: [
+              Text('$n', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: sel ? const Color(0xFF1A73E8) : const Color(0xFF334155))),
+              Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: sel ? const Color(0xFF1A73E8) : const Color(0xFF64748B))),
+            ]),
+          ),
         ),
       );
     }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: const Color(0xFFE5E9F0), borderRadius: BorderRadius.circular(16)),
+      child: Row(children: [
+        seg('all', 'Toutes', all),
+        seg('scheduled', 'À venir', scheduled),
+        seg('completed', 'Terminées', completed),
+      ]),
+    );
+  }
+
+  // ── liste ────────────────────────────────────────────────────────────────────
+
+  Widget _buildList() {
+    final now = DateTime.now();
+    bool sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+    var list = _filtered;
+    if (_selectedDay != null) {
+      list = list.where((s) {
+        final d = trainingDate(s);
+        return d != null && sameDay(d, _selectedDay!);
+      }).toList();
+    }
+    final upcoming = list.where((s) => s['statusRaw'] == 'scheduled').toList()
+      ..sort((a, b) => (trainingDate(a) ?? now).compareTo(trainingDate(b) ?? now));
+    final others = list.where((s) => s['statusRaw'] != 'scheduled').toList()
+      ..sort((a, b) => (trainingDate(b) ?? now).compareTo(trainingDate(a) ?? now));
+    final next = _selectedDay == null && upcoming.isNotEmpty ? upcoming.first : null;
+    final restUpcoming = next == null ? upcoming : upcoming.skip(1).toList();
 
     return RefreshIndicator(
       onRefresh: _loadSessions,
-      color: const Color(0xFF55C1CF),
-      child: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: list.length,
-        itemBuilder: (context, i) => _buildCard(list[i]),
+      color: const Color(0xFF1A73E8),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+        children: [
+          WeekStrip(
+            sessions: _sessions,
+            selected: _selectedDay,
+            onSelect: (d) => setState(() => _selectedDay = d),
+          ),
+          const SizedBox(height: 14),
+          _buildFilterBar(),
+          if (next != null) ...[
+            const SizedBox(height: 16),
+            NextSessionHero(
+              session: next,
+              onTap: () => _openForm(next),
+              trailing: Row(children: [
+                Expanded(child: _heroBtn(Icons.checklist_rounded, 'Présences', () => _openAttendance(next))),
+                const SizedBox(width: 10),
+                Expanded(child: _heroBtn(Icons.check_rounded, 'Terminée', () => _markCompleted(next), filled: true)),
+              ]),
+            ),
+          ],
+          if (restUpcoming.isNotEmpty) ...[
+            TrainingSectionTitle(_selectedDay == null ? 'À venir' : 'Ce jour-là', count: restUpcoming.length),
+            ...restUpcoming.map(_buildCard),
+          ],
+          if (others.isNotEmpty) ...[
+            TrainingSectionTitle('Historique', count: others.length),
+            ...others.map(_buildCard),
+          ],
+          if (list.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 40),
+              child: Column(children: [
+                SizedBox(width: 130, height: 130, child: Lottie.asset('assets/empty_state.json')),
+                const SizedBox(height: 12),
+                Text(
+                  _selectedDay != null
+                      ? 'Aucune séance ce jour-là'
+                      : _filter == 'scheduled'
+                          ? 'Aucune séance à venir'
+                          : _filter == 'completed'
+                              ? 'Aucune séance terminée'
+                              : 'Aucune séance programmée',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                Text('Crée une séance avec le bouton « Nouvelle séance »',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
+              ]),
+            ),
+        ],
       ),
     );
   }
 
-  // ── session card ──────────────────────────────────────────────────────────────
+  Widget _heroBtn(IconData icon, String label, VoidCallback onTap, {bool filled = false}) {
+    return Material(
+      color: filled ? Colors.white : Colors.white.withOpacity(0.18),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(icon, size: 18, color: filled ? const Color(0xFF0F172A) : Colors.white),
+            const SizedBox(width: 6),
+            Text(label,
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: filled ? const Color(0xFF0F172A) : Colors.white)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  // ── carte séance ─────────────────────────────────────────────────────────────
 
   Widget _buildCard(Map<String, dynamic> s) {
     final completed = s['statusRaw'] == 'completed';
-    final cancelled = s['statusRaw'] == 'cancelled';
-    final typeColor = _typeColor(s['typeRaw']);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: completed
-              ? Colors.green.withOpacity(0.3)
-              : cancelled
-                  ? Colors.red.withOpacity(0.2)
-                  : Colors.transparent,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          // coloured top stripe
-          Container(
-            height: 4,
-            decoration: BoxDecoration(
-              color: typeColor,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header row
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: typeColor.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(_typeIcon(s['typeRaw']), size: 13, color: typeColor),
-                          const SizedBox(width: 4),
-                          Text(
-                            s['type'] ?? '',
-                            style: TextStyle(color: typeColor, fontWeight: FontWeight.w600, fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Spacer(),
-                    _statusBadge(s['statusRaw']),
-                  ],
-                ),
-                const SizedBox(height: 10),
-
-                // Title
-                Text(
-                  s['title'] ?? '',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                ),
-                if ((s['description'] as String).isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    s['description'] ?? '',
-                    style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-                const SizedBox(height: 14),
-
-                // Info grid
-                Wrap(
-                  spacing: 16,
-                  runSpacing: 8,
-                  children: [
-                    if ((s['date'] as String).isNotEmpty)
-                      _infoItem(Icons.calendar_today, s['date']),
-                    if ((s['time'] as String).isNotEmpty)
-                      _infoItem(Icons.access_time, s['time']),
-                    if ((s['duration'] as String).isNotEmpty)
-                      _infoItem(Icons.timer, s['duration']),
-                  ],
-                ),
-                // Location with Maps button
-                if ((s['location'] as String).isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Row(children: [
-                    Icon(Icons.location_on, size: 14, color: AppColors.textSecondary),
-                    const SizedBox(width: 4),
-                    Expanded(child: Text(s['location'] as String,
-                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w500))),
-                    GestureDetector(
-                      onTap: () => _openMaps(s['location'] as String),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF3B82F6).withAlpha(20),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFF3B82F6).withAlpha(60)),
-                        ),
-                        child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(Icons.map_outlined, size: 12, color: Color(0xFF3B82F6)),
-                          SizedBox(width: 4),
-                          Text('Maps', style: TextStyle(fontSize: 11, color: Color(0xFF3B82F6), fontWeight: FontWeight.w700)),
-                        ]),
-                      ),
-                    ),
-                  ]),
-                ],
-                const SizedBox(height: 14),
-
-                // Actions
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _actionBtn(
-                      icon: Icons.edit, label: 'Modifier',
-                      color: const Color(0xFF55C1CF), outlined: true,
-                      onPressed: completed ? null : () => _openForm(s),
-                    ),
-                    _actionBtn(
-                      icon: Icons.checklist, label: 'Présences',
-                      color: const Color(0xFF8B5CF6), outlined: true,
-                      onPressed: () => _openAttendance(s),
-                    ),
-                    if (!completed)
-                      _actionBtn(
-                        icon: Icons.check, label: 'Terminée',
-                        color: Colors.green, outlined: false,
-                        onPressed: () => _markCompleted(s),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+    final loc = (s['location'] ?? '').toString();
+    return SessionCard(
+      session: s,
+      onTap: completed ? null : () => _openForm(s),
+      trailing: PopupMenuButton<String>(
+        icon: const Icon(Icons.more_vert_rounded, color: Color(0xFF475569)),
+        onSelected: (v) {
+          switch (v) {
+            case 'edit':
+              _openForm(s);
+              break;
+            case 'attendance':
+              _openAttendance(s);
+              break;
+            case 'done':
+              _markCompleted(s);
+              break;
+            case 'delete':
+              _confirmDelete(s);
+              break;
+            case 'maps':
+              _openMaps(loc);
+              break;
+          }
+        },
+        itemBuilder: (_) => [
+          if (!completed) _menuItem('edit', Icons.edit_outlined, 'Modifier'),
+          _menuItem('attendance', Icons.checklist_rounded, 'Présences'),
+          if (!completed) _menuItem('done', Icons.check_circle_outline, 'Marquer terminée'),
+          if (loc.isNotEmpty) _menuItem('maps', Icons.map_outlined, 'Ouvrir dans Maps'),
+          _menuItem('delete', Icons.delete_outline, 'Supprimer'),
         ],
       ),
     );
   }
 
-  Widget _infoItem(IconData icon, String value) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: AppColors.textSecondary),
-        const SizedBox(width: 4),
-        Text(value, style: TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w500)),
-      ],
-    );
-  }
-
-  Widget _statusBadge(String? status) {
-    Color color;
-    String label;
-    switch (status) {
-      case 'completed': color = Colors.green; label = 'Terminée'; break;
-      case 'cancelled': color = Colors.red;   label = 'Annulée';  break;
-      default:          color = Colors.orange; label = 'À venir';
-    }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.3)),
-      ),
-      child: Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
-    );
-  }
-
-  Widget _actionBtn({
-    required IconData icon,
-    required String label,
-    required Color color,
-    required bool outlined,
-    required VoidCallback? onPressed,
-  }) {
-    if (outlined) {
-      return OutlinedButton.icon(
-        onPressed: onPressed,
-        icon: Icon(icon, size: 14),
-        label: Text(label),
-        style: OutlinedButton.styleFrom(
-          side: BorderSide(color: onPressed == null ? Colors.grey[300]! : color),
-          foregroundColor: onPressed == null ? Colors.grey[400] : color,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-        ),
+  PopupMenuItem<String> _menuItem(String v, IconData icon, String label) => PopupMenuItem(
+        value: v,
+        child: Row(children: [Icon(icon, size: 20, color: const Color(0xFF334155)), const SizedBox(width: 10), Text(label)]),
       );
-    }
-    return ElevatedButton.icon(
-      onPressed: onPressed,
-      icon: Icon(icon, size: 14),
-      label: Text(label),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: color, foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-        elevation: 0,
-      ),
-    );
-  }
+
+
+
 
   Future<void> _openMaps(String location) async {
     final query = Uri.encodeComponent(location);
