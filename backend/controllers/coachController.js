@@ -221,7 +221,7 @@ const getMyTeam = async (req, res) => {
           model: Player,
           as: 'players',
           required: false,
-          attributes: ['id', 'name', 'position', 'jerseyNumber', 'isCaptain', 'email', 'phone'],
+          attributes: ['id', 'name', 'position', 'jerseyNumber', 'isCaptain', 'email', 'phone', 'avatar'],
           include: [{
             model: PlayerStat,
             as: 'stats',

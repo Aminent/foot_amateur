@@ -8,6 +8,8 @@ import '../widgets/custom_widgets.dart';
 import '../widgets/home_design.dart';
 import 'player_settings_page.dart';
 import 'main_navigation_wrapper.dart';
+import 'player_goals_page.dart';
+import 'package:fl_chart/fl_chart.dart';
 
 class PlayerHomePage extends StatefulWidget {
   final AuthController auth;
@@ -65,13 +67,19 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
     MainNavigationWrapper.of(context)?.navigateToTab(index);
   }
 
+  int _tab = 0; // 0 = Ma saison, 1 = Mon profil
+
+  static const _navy = Color(0xFF0F1B3D);
+  static const _navy2 = Color(0xFF1B2B5C);
+  static const _accent = Color(0xFF1A73E8);
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: HomePalette.background,
+      backgroundColor: const Color(0xFFF4F6FA),
       body: RefreshIndicator(
         onRefresh: _refreshData,
-        color: HomePalette.link,
+        color: _accent,
         child: FutureBuilder<_PlayerDashData>(
           future: _dashFuture,
           builder: (context, snap) {
@@ -87,99 +95,353 @@ class _PlayerHomePageState extends State<PlayerHomePage> {
             final position = playerMap['position'] as String? ?? '';
             final jerseyNum = playerMap['jerseyNumber'];
             final teamName = teamMap['name'] as String? ?? '';
+            final avatar = playerMap['avatar'] as String?;
             final loading = snap.connectionState == ConnectionState.waiting;
+            final perMatch = List<Map<String, dynamic>>.from(statsMap['perMatchStats'] ?? []);
+
+            final subtitle = [
+              if (position.isNotEmpty) position,
+              if (jerseyNum != null) '#$jerseyNum',
+            ].join(' • ');
 
             return CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
-                HomeSliverHeader(
-                  initials: initialsOf(name),
-                  avatarColors: HomePalette.cyan,
-                  name: name,
-                  chips: [
-                    if (jerseyNum != null) HeaderChip('#$jerseyNum', fill: const Color(0xFF12B4D6)),
-                    if (position.isNotEmpty) HeaderChip(position, fill: Colors.white.withOpacity(0.15)),
-                    if (playerMap['isCaptain'] == true) const Icon(Icons.star, color: Colors.amber, size: 18),
-                  ],
-                  club: teamName,
-                  notifCount: _notifCount,
-                  onBell: _openSettings,
-                  onSettings: _openSettings,
+                SliverToBoxAdapter(
+                  child: _header(name, subtitle, teamName, avatar, playerMap['isCaptain'] == true),
                 ),
-                if (loading)
-                  const SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(child: CircularProgressIndicator(color: HomePalette.link)),
-                  )
-                else if (snap.hasError)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: AppErrorWidget(message: snap.error.toString(), onRetry: _refreshData),
-                  )
-                else
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 44, 16, 32),
-                    sliver: SliverList(
-                      delegate: SliverChildListDelegate([
-                        GridView.count(
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                          shrinkWrap: true,
-                          padding: EdgeInsets.zero,
-                          physics: const NeverScrollableScrollPhysics(),
-                          childAspectRatio: 1.55,
-                          children: [
-                            GradientStatCard(value: '${statsMap['goals'] ?? 0}', label: 'Buts', icon: Icons.sports_soccer,
-                                colors: HomePalette.navy, lottie: 'assets/Soccer_player_kick_on_the_ball.json', onTap: () => _goToTab(5)),
-                            GradientStatCard(value: '${statsMap['assists'] ?? 0}', label: 'Passes D.', icon: Icons.assistant,
-                                colors: HomePalette.purple, lottie: 'assets/Football_team_players.json', onTap: () => _goToTab(5)),
-                            GradientStatCard(value: '${statsMap['matchesPlayed'] ?? 0}', label: 'Matchs', icon: Icons.emoji_events,
-                                colors: HomePalette.green, lottie: 'assets/socccerfield.json', onTap: () => _goToTab(2)),
-                            GradientStatCard(value: '${statsMap['minutesPlayed'] ?? 0}', label: 'Minutes', icon: Icons.timer_outlined,
-                                colors: HomePalette.orange, lottie: 'assets/Calendar.json', onTap: () => _goToTab(5)),
-                          ],
-                        ),
-                        const SizedBox(height: 24),
-                        const HomeSectionHeader('Accès rapide', Icons.bolt),
-                        const SizedBox(height: 14),
-                        Row(children: [
-                          QuickTile(icon: Icons.sports_soccer, label: 'Matchs', colors: HomePalette.orange, onTap: () => _goToTab(2)),
-                          const SizedBox(width: 10),
-                          QuickTile(icon: Icons.fitness_center, label: 'Entraîn.', colors: HomePalette.purple, onTap: () => _goToTab(3)),
-                          const SizedBox(width: 10),
-                          QuickTile(icon: Icons.bar_chart, label: 'Stats', colors: HomePalette.navy, onTap: () => _goToTab(5)),
-                          const SizedBox(width: 10),
-                          QuickTile(icon: Icons.chat_bubble, label: 'Chat', colors: HomePalette.cyan, onTap: () => _goToTab(4)),
-                        ]),
-                        const SizedBox(height: 26),
-                        HomeSectionHeader('Prochains matchs', Icons.sports_soccer, onSeeAll: () => _goToTab(2)),
-                        const SizedBox(height: 12),
-                        if (upcomingMatches.isEmpty)
-                          _emptyCard(icon: Icons.sports_soccer, message: 'Aucun match à venir')
-                        else
-                          ...upcomingMatches.take(3).map((m) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _matchRow(m, teamMap['id']))),
-                        const SizedBox(height: 26),
-                        HomeSectionHeader('Derniers résultats', Icons.history, onSeeAll: () => _goToTab(2)),
-                        const SizedBox(height: 12),
-                        if (recentMatches.isEmpty)
-                          _emptyCard(icon: Icons.history, message: 'Aucun résultat récent')
-                        else
-                          ...recentMatches.take(3).map((m) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _resultRow(m, teamMap['id']))),
-                        const SizedBox(height: 26),
-                        HomeSectionHeader('Prochaines séances', Icons.fitness_center, onSeeAll: () => _goToTab(3)),
-                        const SizedBox(height: 12),
-                        if (upcomingTrainings.isEmpty)
-                          _emptyCard(icon: Icons.fitness_center, message: 'Aucune séance planifiée')
-                        else
-                          ...upcomingTrainings.take(3).map((t) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _trainingRow(t))),
-                      ]),
+                SliverToBoxAdapter(
+                  child: Transform.translate(
+                    offset: const Offset(0, -28),
+                    child: Container(
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFF4F6FA),
+                        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                      ),
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                      child: loading
+                          ? const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 80),
+                              child: Center(child: CircularProgressIndicator(color: _accent)),
+                            )
+                          : snap.hasError
+                              ? AppErrorWidget(message: snap.error.toString(), onRetry: _refreshData)
+                              : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    _segmented(),
+                                    const SizedBox(height: 16),
+                                    Row(children: [
+                                      _statTile(Icons.sports_soccer, const Color(0xFF202124), '${statsMap['matchesPlayed'] ?? 0}', 'Matchs', () => _goToTab(2)),
+                                      const SizedBox(width: 10),
+                                      _statTile(Icons.sports_score, _accent, '${statsMap['goals'] ?? 0}', 'Buts', () => _goToTab(5)),
+                                      const SizedBox(width: 10),
+                                      _statTile(Icons.star_rounded, const Color(0xFFFBBC04), '${statsMap['assists'] ?? 0}', 'Passes D.', () => _goToTab(5)),
+                                    ]),
+                                    const SizedBox(height: 22),
+                                    if (_tab == 0) ..._seasonTab(perMatch, upcomingMatches, recentMatches, upcomingTrainings, teamMap['id'])
+                                    else ..._profileTab(),
+                                  ],
+                                ),
                     ),
                   ),
+                ),
               ],
             );
           },
         ),
+      ),
+    );
+  }
+
+  // ── En-tête bleu nuit ──────────────────────────────────────────────────────
+
+  Widget _header(String name, String subtitle, String club, String? avatar, bool captain) {
+    final hasPhoto = avatar != null && avatar.startsWith('http');
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(colors: [_navy, _navy2], begin: Alignment.topCenter, end: Alignment.bottomCenter),
+      ),
+      padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 8, 16, 52),
+      child: Column(children: [
+        Row(children: [
+          const SizedBox(width: 48),
+          const Spacer(),
+          Stack(clipBehavior: Clip.none, children: [
+            IconButton(
+              onPressed: _openSettings,
+              icon: const Icon(Icons.notifications_none_rounded, color: Colors.white, size: 26),
+            ),
+            if (_notifCount > 0)
+              Positioned(
+                right: 8,
+                top: 8,
+                child: Container(
+                  width: 9,
+                  height: 9,
+                  decoration: const BoxDecoration(color: Color(0xFFEA4335), shape: BoxShape.circle),
+                ),
+              ),
+          ]),
+        ]),
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+          child: CircleAvatar(
+            radius: 48,
+            backgroundColor: const Color(0xFFE8EEF9),
+            backgroundImage: hasPhoto ? NetworkImage(avatar) : null,
+            child: hasPhoto
+                ? null
+                : Text(initialsOf(name),
+                    style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, color: _navy)),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Flexible(
+            child: Text(name,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
+          ),
+          if (captain) ...[const SizedBox(width: 6), const Icon(Icons.star_rounded, color: Color(0xFFFBBC04), size: 20)],
+        ]),
+        if (subtitle.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(subtitle, style: TextStyle(color: Colors.white.withOpacity(0.75), fontSize: 14)),
+        ],
+        if (club.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(club, style: TextStyle(color: Colors.white.withOpacity(0.55), fontSize: 12)),
+        ],
+      ]),
+    );
+  }
+
+  // ── Onglets « Ma saison / Mon profil » ─────────────────────────────────────
+
+  Widget _segmented() {
+    Widget seg(String label, int i) {
+      final sel = _tab == i;
+      return Expanded(
+        child: GestureDetector(
+          onTap: () => setState(() => _tab = i),
+          behavior: HitTestBehavior.opaque,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.symmetric(vertical: 13),
+            decoration: BoxDecoration(
+              color: sel ? Colors.white : Colors.transparent,
+              borderRadius: BorderRadius.circular(14),
+              border: Border(bottom: BorderSide(color: sel ? _accent : Colors.transparent, width: 2.5)),
+              boxShadow: sel ? [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8, offset: const Offset(0, 2))] : null,
+            ),
+            child: Text(label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: sel ? _accent : const Color(0xFF3C4043),
+                )),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: const Color(0xFFE9EDF4), borderRadius: BorderRadius.circular(18)),
+      child: Row(children: [seg('Ma saison', 0), seg('Mon profil', 1)]),
+    );
+  }
+
+  Widget _statTile(IconData icon, Color color, String value, String label, VoidCallback onTap) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          decoration: _whiteCard,
+          child: Column(children: [
+            Icon(icon, color: color, size: 26),
+            const SizedBox(height: 8),
+            Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF202124))),
+            const SizedBox(height: 2),
+            Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF5F6368))),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  // ── Onglet « Ma saison » ───────────────────────────────────────────────────
+
+  List<Widget> _seasonTab(List<Map<String, dynamic>> perMatch, List<Map<String, dynamic>> upcoming,
+      List<Map<String, dynamic>> recent, List<Map<String, dynamic>> trainings, dynamic teamId) {
+    return [
+      Row(children: [
+        const Expanded(
+          child: Text('Mes dernières performances',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF202124))),
+        ),
+        Text('Buts + passes', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+      ]),
+      const SizedBox(height: 12),
+      _performanceChart(perMatch),
+      const SizedBox(height: 26),
+      HomeSectionHeader('Prochains matchs', Icons.sports_soccer, onSeeAll: () => _goToTab(2)),
+      const SizedBox(height: 12),
+      if (upcoming.isEmpty)
+        _emptyCard(icon: Icons.sports_soccer, message: 'Aucun match à venir')
+      else
+        ...upcoming.take(3).map((m) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _matchRow(m, teamId))),
+      const SizedBox(height: 26),
+      HomeSectionHeader('Derniers résultats', Icons.history, onSeeAll: () => _goToTab(2)),
+      const SizedBox(height: 12),
+      if (recent.isEmpty)
+        _emptyCard(icon: Icons.history, message: 'Aucun résultat récent')
+      else
+        ...recent.take(3).map((m) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _resultRow(m, teamId))),
+      const SizedBox(height: 26),
+      HomeSectionHeader('Prochaines séances', Icons.fitness_center, onSeeAll: () => _goToTab(3)),
+      const SizedBox(height: 12),
+      if (trainings.isEmpty)
+        _emptyCard(icon: Icons.fitness_center, message: 'Aucune séance planifiée')
+      else
+        ...trainings.take(3).map((t) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _trainingRow(t))),
+    ];
+  }
+
+  Widget _performanceChart(List<Map<String, dynamic>> perMatch) {
+    final last = perMatch.length > 8 ? perMatch.sublist(perMatch.length - 8) : perMatch;
+    if (last.isEmpty) return _emptyCard(icon: Icons.bar_chart, message: 'Aucun match joué pour le moment');
+    final values = last.map((m) => ((m['goals'] ?? 0) as num) + ((m['assists'] ?? 0) as num)).toList();
+    final maxV = values.fold<num>(0, (a, b) => b > a ? b : a);
+    final top = (maxV < 3 ? 3 : maxV + 1).toDouble();
+    Color barColor(Map<String, dynamic> m) {
+      switch (m['result']) {
+        case 'V':
+          return const Color(0xFF34A853);
+        case 'D':
+          return const Color(0xFFEA4335);
+        default:
+          return const Color(0xFF2BA4B8);
+      }
+    }
+
+    return Container(
+      height: 190,
+      padding: const EdgeInsets.fromLTRB(8, 16, 14, 8),
+      decoration: _whiteCard,
+      child: BarChart(BarChartData(
+        maxY: top,
+        alignment: BarChartAlignment.spaceAround,
+        borderData: FlBorderData(show: false),
+        gridData: FlGridData(
+          show: true,
+          drawVerticalLine: false,
+          horizontalInterval: 1,
+          getDrawingHorizontalLine: (_) => const FlLine(color: Color(0xFFEDEFF3), strokeWidth: 1),
+        ),
+        barTouchData: BarTouchData(
+          touchTooltipData: BarTouchTooltipData(
+            getTooltipColor: (_) => const Color(0xFF202124),
+            getTooltipItem: (g, _, rod, __) {
+              final m = last[g.x];
+              return BarTooltipItem(
+                'vs ${m['opponent']}\n${m['goals'] ?? 0} but(s) · ${m['assists'] ?? 0} passe(s)',
+                const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+              );
+            },
+          ),
+        ),
+        titlesData: FlTitlesData(
+          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          leftTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 24,
+              interval: 1,
+              getTitlesWidget: (v, _) => Text(v.toInt().toString(),
+                  style: const TextStyle(fontSize: 10, color: Color(0xFF9AA0A6))),
+            ),
+          ),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 22,
+              getTitlesWidget: (v, _) {
+                final m = last[v.toInt()];
+                return Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(m['result']?.toString() ?? '',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: barColor(m))),
+                );
+              },
+            ),
+          ),
+        ),
+        barGroups: [
+          for (var i = 0; i < last.length; i++)
+            BarChartGroupData(x: i, barRods: [
+              BarChartRodData(
+                toY: values[i] == 0 ? 0.15 : values[i].toDouble(),
+                width: 20,
+                color: barColor(last[i]),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                backDrawRodData: BackgroundBarChartRodData(show: true, toY: top, color: const Color(0xFFF4F6FA)),
+              ),
+            ]),
+        ],
+      )),
+    );
+  }
+
+  // ── Onglet « Mon profil » ──────────────────────────────────────────────────
+
+  List<Widget> _profileTab() {
+    Widget item(IconData icon, String label, VoidCallback onTap, {bool last = false}) => Column(children: [
+          ListTile(
+            onTap: onTap,
+            leading: Icon(icon, color: _navy2, size: 24),
+            title: Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: Color(0xFF202124))),
+            trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF9AA0A6)),
+          ),
+          if (!last) const Divider(indent: 56, endIndent: 16),
+        ]);
+
+    return [
+      Container(
+        decoration: _whiteCard,
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(children: [
+          item(Icons.insights_rounded, 'Mes performances', () => _goToTab(5)),
+          item(Icons.flag_rounded, 'Mes objectifs', () => Navigator.push(
+              context, MaterialPageRoute(builder: (_) => PlayerGoalsPage(auth: widget.auth)))),
+          item(Icons.emoji_events_rounded, 'Mes récompenses', () => _goToTab(1)),
+          item(Icons.settings_rounded, 'Paramètres', _openSettings),
+          item(Icons.help_rounded, 'Aide', _showHelp, last: true),
+        ]),
+      ),
+    ];
+  }
+
+  void _showHelp() {
+    showModalBottomSheet(
+      context: context,
+      builder: (_) => const Padding(
+        padding: EdgeInsets.fromLTRB(24, 0, 24, 32),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Aide', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+          SizedBox(height: 12),
+          Text('• Tes statistiques sont mises à jour après chaque match saisi par le délégué.'),
+          SizedBox(height: 6),
+          Text('• Les séances et convocations sont envoyées par ton coach.'),
+          SizedBox(height: 6),
+          Text('• Pour toute question, écris à ton coach depuis l\'onglet Chat.'),
+        ]),
       ),
     );
   }

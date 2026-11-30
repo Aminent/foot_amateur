@@ -64,7 +64,7 @@ class _CoachTeamPageState extends State<CoachTeamPage> {
     });
     if (mounted) {
       setState(() {
-        _recentRewards = all.take(10).toList();
+        _recentRewards = all;
         _rewardsLoading = false;
       });
     }
@@ -100,39 +100,31 @@ class _CoachTeamPageState extends State<CoachTeamPage> {
         onRetry: () { setState(() { _loading = true; _error = null; }); _load(); },
       );
 
+  // ── Contenu : carte équipe, récompenses en bulles, effectif ───────────────
+
+  int _rosterTab = 0; // 0 = Joueurs, 1 = Staff
+  String _query = '';
+
+  static const _ink = Color(0xFF0F172A);
+  static const _accent = Color(0xFF1A73E8);
+
   Widget _buildContent() {
     final team = _teamData!['team'] as Map<String, dynamic>;
-    final players = List<Map<String, dynamic>>.from(_teamData!['players'] ?? []);
+    final players = List<Map<String, dynamic>>.from(_teamData!['players'] ?? [])
+      ..sort((a, b) => ((a['jerseyNumber'] ?? 999) as num).compareTo((b['jerseyNumber'] ?? 999) as num));
+    final coach = _teamData!['coach'] as Map<String, dynamic>?;
+    final staff = [if (coach != null) coach];
 
-    // Group by position
-    final groups = <String, List<Map<String, dynamic>>>{
-      'Gardiens': [],
-      'Défenseurs': [],
-      'Milieux': [],
-      'Attaquants': [],
-      'Autres': [],
-    };
-    for (final p in players) {
-      final pos = (p['position'] ?? '').toString().toLowerCase();
-      if (pos.contains('gardien') || pos == 'gk' || pos == 'goalkeeper') {
-        groups['Gardiens']!.add(p);
-      } else if (pos.contains('défenseur') || pos.contains('defenseur') ||
-                 pos == 'cb' || pos == 'lb' || pos == 'rb' || pos == 'def') {
-        groups['Défenseurs']!.add(p);
-      } else if (pos.contains('milieu') || pos == 'cm' || pos == 'cdm' ||
-                 pos == 'cam' || pos == 'mid') {
-        groups['Milieux']!.add(p);
-      } else if (pos.contains('attaquant') || pos == 'st' || pos == 'lw' ||
-                 pos == 'rw' || pos == 'fw' || pos == 'att') {
-        groups['Attaquants']!.add(p);
-      } else {
-
-        groups['Autres']!.add(p);
-      }
-    }
+    final q = _query.trim().toLowerCase();
+    final filtered = q.isEmpty
+        ? players
+        : players.where((p) {
+            final s = '${p['name'] ?? ''} ${p['position'] ?? ''} ${p['jerseyNumber'] ?? ''}'.toLowerCase();
+            return s.contains(q);
+          }).toList();
 
     return RefreshIndicator(
-      color: const Color(0xFF55C1CF),
+      color: _accent,
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.all(16),
@@ -140,190 +132,370 @@ class _CoachTeamPageState extends State<CoachTeamPage> {
           _teamCard(team, players.length),
           const SizedBox(height: 20),
           _buildRecentRewardsSection(),
-          const SizedBox(height: 20),
-          ...groups.entries
-              .where((e) => e.value.isNotEmpty)
-              .map((e) => _positionGroup(e.key, e.value)),
-          if (players.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 48),
-                child: Column(
-                  children: [
-                    Icon(Icons.group_off, size: 56, color: Colors.grey[300]),
-                    const SizedBox(height: 12),
-                    Text('Aucun joueur dans l\'équipe',
-                        style: TextStyle(color: Colors.grey[500], fontSize: 15)),
-                  ],
-                ),
-              ),
+          const SizedBox(height: 22),
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [BoxShadow(color: Colors.black.withAlpha(13), blurRadius: 12, offset: const Offset(0, 3))],
             ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _rosterTabs(players.length, staff.length),
+                if (_rosterTab == 0) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+                    child: TextField(
+                      onChanged: (v) => setState(() => _query = v),
+                      decoration: InputDecoration(
+                        hintText: 'Rechercher un joueur...',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        fillColor: const Color(0xFFF1F4F9),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                      ),
+                    ),
+                  ),
+                  if (filtered.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 36),
+                      child: Column(children: [
+                        Icon(Icons.group_off, size: 44, color: Colors.grey[300]),
+                        const SizedBox(height: 10),
+                        Text(players.isEmpty ? 'Aucun joueur dans l\'équipe' : 'Aucun joueur trouvé',
+                            style: TextStyle(color: Colors.grey[500], fontSize: 14)),
+                      ]),
+                    )
+                  else
+                    for (var i = 0; i < filtered.length; i++) ...[
+                      _playerRow(filtered[i]),
+                      if (i < filtered.length - 1) const Divider(height: 1, indent: 82, endIndent: 16),
+                    ],
+                ] else ...[
+                  for (final s in staff) _staffRow(s),
+                  if (staff.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 36),
+                      child: Center(child: Text('Aucun membre du staff', style: TextStyle(color: Colors.grey[500]))),
+                    ),
+                ],
+                const SizedBox(height: 6),
+              ],
+            ),
+          ),
           const SizedBox(height: 24),
         ],
       ),
     );
   }
 
+  Widget _rosterTabs(int nPlayers, int nStaff) {
+    Widget tab(String label, int i) {
+      final sel = _rosterTab == i;
+      return Expanded(
+        child: InkWell(
+          onTap: () => setState(() => _rosterTab = i),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 15),
+            decoration: BoxDecoration(
+              color: sel ? Colors.white : const Color(0xFFF1F4F9),
+              border: Border(bottom: BorderSide(color: sel ? _accent : Colors.transparent, width: 2.5)),
+            ),
+            child: Text(label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
+                  color: sel ? _accent : const Color(0xFF334155),
+                )),
+          ),
+        ),
+      );
+    }
+
+    return Row(children: [tab('Joueurs ($nPlayers)', 0), tab('Staff ($nStaff)', 1)]);
+  }
+
+  /// Photo du joueur (ou emplacement vide) avec le numéro de maillot toujours visible.
+  Widget _playerAvatar(Map<String, dynamic> player) {
+    final avatar = player['avatar'] as String?;
+    final hasPhoto = avatar != null && avatar.startsWith('http');
+    final jersey = player['jerseyNumber'];
+    return SizedBox(
+      width: 52,
+      height: 52,
+      child: Stack(clipBehavior: Clip.none, children: [
+        CircleAvatar(
+          radius: 24,
+          backgroundColor: const Color(0xFFE2E8F0),
+          backgroundImage: hasPhoto ? NetworkImage(avatar) : null,
+          child: hasPhoto ? null : const Icon(Icons.person_rounded, color: Color(0xFF94A3B8), size: 30),
+        ),
+        Positioned(
+          right: -2,
+          bottom: -2,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 24),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+            decoration: BoxDecoration(
+              color: _ink,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.white, width: 2),
+            ),
+            child: Text(jersey != null ? '$jersey' : '–',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _playerRow(Map<String, dynamic> player) {
+    final jerseyNum = player['jerseyNumber'];
+    final isCaptain = player['isCaptain'] == true;
+    final position = (player['position'] ?? '').toString();
+    final sub = [
+      jerseyNum != null ? '#$jerseyNum' : '#–',
+      if (position.isNotEmpty) position,
+    ].join(' • ');
+
+    return InkWell(
+      onTap: () => _openProfile(player),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
+        child: Row(children: [
+          _playerAvatar(player),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Flexible(
+                  child: Text(player['name'] ?? '—',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _ink)),
+                ),
+                if (isCaptain) ...[const SizedBox(width: 6), const Icon(Icons.star_rounded, size: 16, color: Colors.amber)],
+              ]),
+              const SizedBox(height: 3),
+              Text(sub, style: const TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+            ]),
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert_rounded, color: Color(0xFF334155)),
+            onSelected: (v) {
+              if (v == 'profile') _openProfile(player);
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'profile',
+                child: Row(children: [Icon(Icons.person_outline, size: 20), SizedBox(width: 10), Text('Voir le profil')]),
+              ),
+            ],
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _staffRow(Map<String, dynamic> s) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Row(children: [
+        const CircleAvatar(
+          radius: 24,
+          backgroundColor: Color(0xFFE2E8F0),
+          child: Icon(Icons.sports, color: Color(0xFF64748B)),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(s['name'] ?? 'Coach',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _ink)),
+            const SizedBox(height: 3),
+            Text(['Entraîneur', if ((s['email'] ?? '').toString().isNotEmpty) s['email']].join(' • '),
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  // ── Récompenses récentes en bulles ─────────────────────────────────────────
+
+  static const _rarityColors = <String, Color>{
+    'common': Color(0xFF94A3B8),
+    'uncommon': Color(0xFF22C55E),
+    'rare': Color(0xFF3B82F6),
+    'epic': Color(0xFF8B5CF6),
+    'legendary': Color(0xFFF59E0B),
+  };
+
+  static const _typeLabels = <String, String>{
+    'training': 'Entraînement',
+    'match': 'Match',
+    'achievement': 'Accomplissement',
+    'participation': 'Participation',
+    'excellence': 'Excellence',
+    'tournament': 'Tournoi',
+  };
+
+  Color _rarityOf(Map<String, dynamic> r) => _rarityColors[r['rarity'] ?? 'common'] ?? _rarityColors['common']!;
+
+  String _dateOf(Map<String, dynamic> r) {
+    final dt = DateTime.tryParse((r['awardedAt'] ?? r['createdAt'] ?? '').toString());
+    if (dt == null) return '';
+    return '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
+  }
+
   Widget _buildRecentRewardsSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Row(
-            children: [
-              const Icon(Icons.emoji_events_outlined, size: 16, color: Color(0xFF64748B)),
-              const SizedBox(width: 6),
-              const Text(
-                'RÉCOMPENSES RÉCENTES',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF64748B),
-                  letterSpacing: 1.2,
-                ),
-              ),
-            ],
+        Row(children: [
+          const Icon(Icons.emoji_events_outlined, size: 16, color: Color(0xFF64748B)),
+          const SizedBox(width: 6),
+          const Expanded(
+            child: Text('RÉCOMPENSES RÉCENTES',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 1.2)),
           ),
-        ),
-        Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                  color: Colors.black.withAlpha(13), blurRadius: 10, offset: const Offset(0, 2)),
-            ],
+          if (_recentRewards.isNotEmpty)
+            TextButton(
+              onPressed: _showAllRewards,
+              style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(0, 32)),
+              child: const Text('Afficher tout', style: TextStyle(fontSize: 13)),
+            ),
+        ]),
+        const SizedBox(height: 8),
+        if (_rewardsLoading)
+          const SizedBox(
+            height: 96,
+            child: Center(child: CircularProgressIndicator(color: _accent, strokeWidth: 2)),
+          )
+        else if (_recentRewards.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 22),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+            child: Column(children: [
+              Icon(Icons.emoji_events_outlined, size: 34, color: Colors.grey[300]),
+              const SizedBox(height: 8),
+              Text('Aucune récompense attribuée', style: TextStyle(color: Colors.grey[500], fontSize: 13)),
+              const SizedBox(height: 4),
+              Text('Ouvrez un joueur pour attribuer un badge', style: TextStyle(color: Colors.grey[400], fontSize: 11)),
+            ]),
+          )
+        else
+          SizedBox(
+            height: 104,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _recentRewards.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 14),
+              itemBuilder: (_, i) => _rewardBubble(_recentRewards[i]),
+            ),
           ),
-          child: _rewardsLoading
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Center(child: CircularProgressIndicator(
-                    color: Color(0xFF55C1CF), strokeWidth: 2)),
-                )
-              : _recentRewards.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Center(
-                        child: Column(
-                          children: [
-                            Icon(Icons.emoji_events_outlined, size: 36, color: Colors.grey[300]),
-                            const SizedBox(height: 8),
-                            Text('Aucune récompense attribuée',
-                                style: TextStyle(color: Colors.grey[500], fontSize: 13)),
-                            const SizedBox(height: 4),
-                            Text('Ouvrez un joueur pour attribuer un badge',
-                                style: TextStyle(color: Colors.grey[400], fontSize: 11)),
-                          ],
-                        ),
-                      ),
-                    )
-                  : Column(
-                      children: _recentRewards.asMap().entries.map((entry) {
-                        final i = entry.key;
-                        final reward = entry.value;
-                        final rarity = reward['rarity'] as String? ?? 'common';
-                        final rarityColors = <String, Color>{
-                          'common':    const Color(0xFF94A3B8),
-                          'uncommon':  const Color(0xFF22C55E),
-                          'rare':      const Color(0xFF3B82F6),
-                          'epic':      const Color(0xFF8B5CF6),
-                          'legendary': const Color(0xFFF59E0B),
-                        };
-                        final rarityColor = rarityColors[rarity] ?? rarityColors['common']!;
-                        final icon = reward['icon'] as String? ?? '🏅';
-                        final playerName = reward['_playerName'] as String? ?? '—';
-                        final badgeName = reward['name'] as String? ?? '—';
-                        final badgeType = reward['type'] as String? ?? '';
-                        final typeLabels = <String, String>{
-                          'training':      'Entraînement',
-                          'match':         'Match',
-                          'achievement':   'Accomplissement',
-                          'participation': 'Participation',
-                          'excellence':    'Excellence',
-                          'tournament':    'Tournoi',
-                        };
-                        final typeLabel = typeLabels[badgeType] ?? badgeType;
-                        final rawDate = reward['awardedAt'] ?? reward['createdAt'];
-                        String dateStr = '';
-                        if (rawDate != null) {
-                          final dt = DateTime.tryParse(rawDate.toString());
-                          if (dt != null) {
-                            dateStr = '${dt.day.toString().padLeft(2,'0')}/'
-                                '${dt.month.toString().padLeft(2,'0')}/'
-                                '${dt.year}';
-                          }
-                        }
-                        return Column(
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 16, vertical: 12),
-                              child: Row(
-                                children: [
-                                  Text(icon, style: const TextStyle(fontSize: 22)),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          badgeName,
-                                          style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600,
-                                              color: Color(0xFF0F172A)),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          playerName,
-                                          style: TextStyle(
-                                              fontSize: 12, color: Colors.grey[500]),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      if (typeLabel.isNotEmpty)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 8, vertical: 3),
-                                          decoration: BoxDecoration(
-                                            color: rarityColor.withAlpha(25),
-                                            borderRadius: BorderRadius.circular(10),
-                                          ),
-                                          child: Text(
-                                            typeLabel,
-                                            style: TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w600,
-                                                color: rarityColor),
-                                          ),
-                                        ),
-                                      if (dateStr.isNotEmpty) ...[
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          dateStr,
-                                          style: TextStyle(
-                                              fontSize: 10, color: Colors.grey[400]),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (i < _recentRewards.length - 1)
-                              const Divider(height: 1, indent: 50, endIndent: 16),
-                          ],
-                        );
-                      }).toList(),
-                    ),
-        ),
       ],
+    );
+  }
+
+  Widget _rewardBubble(Map<String, dynamic> r) {
+    final color = _rarityOf(r);
+    final player = (r['_playerName'] as String? ?? '—').split(' ').first;
+    return GestureDetector(
+      onTap: () => _showRewardDetail(r),
+      child: SizedBox(
+        width: 70,
+        child: Column(children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: color.withAlpha(30),
+              border: Border.all(color: color, width: 2.5),
+              boxShadow: [BoxShadow(color: color.withAlpha(50), blurRadius: 10, offset: const Offset(0, 3))],
+            ),
+            alignment: Alignment.center,
+            child: Text(r['icon'] as String? ?? '🏅', style: const TextStyle(fontSize: 28)),
+          ),
+          const SizedBox(height: 6),
+          Text(player,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _ink)),
+          Text(r['name'] as String? ?? '',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 10, color: Colors.grey[500])),
+        ]),
+      ),
+    );
+  }
+
+  Widget _rewardTile(Map<String, dynamic> r) {
+    final color = _rarityOf(r);
+    final type = _typeLabels[r['type']] ?? (r['type'] ?? '').toString();
+    final date = _dateOf(r);
+    return ListTile(
+      leading: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: color.withAlpha(30), border: Border.all(color: color, width: 2)),
+        alignment: Alignment.center,
+        child: Text(r['icon'] as String? ?? '🏅', style: const TextStyle(fontSize: 20)),
+      ),
+      title: Text(r['name'] as String? ?? '—', style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text([r['_playerName'] ?? '—', if (date.isNotEmpty) date].join(' • ')),
+      trailing: type.isEmpty
+          ? null
+          : Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(color: color.withAlpha(25), borderRadius: BorderRadius.circular(10)),
+              child: Text(type, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: color)),
+            ),
+    );
+  }
+
+  void _showRewardDetail(Map<String, dynamic> r) {
+    showModalBottomSheet(
+      context: context,
+      builder: (_) => Padding(padding: const EdgeInsets.only(bottom: 24), child: _rewardTile(r)),
+    );
+  }
+
+  void _showAllRewards() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.7,
+        maxChildSize: 0.92,
+        builder: (_, sc) => Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Row(children: [
+              const Expanded(child: Text('Toutes les récompenses', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+              Text('${_recentRewards.length}', style: TextStyle(color: Colors.grey[500], fontWeight: FontWeight.w600)),
+            ]),
+          ),
+          Expanded(
+            child: ListView.separated(
+              controller: sc,
+              itemCount: _recentRewards.length,
+              separatorBuilder: (_, __) => const Divider(indent: 72, endIndent: 16),
+              itemBuilder: (_, i) => _rewardTile(_recentRewards[i]),
+            ),
+          ),
+        ]),
+      ),
     );
   }
 
@@ -395,148 +567,6 @@ class _CoachTeamPageState extends State<CoachTeamPage> {
     );
   }
 
-  Widget _positionGroup(String title, List<Map<String, dynamic>> players) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Row(
-            children: [
-              Icon(_positionIcon(title), size: 16, color: const Color(0xFF64748B)),
-              const SizedBox(width: 6),
-              Text(
-                title.toUpperCase(),
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF64748B),
-                  letterSpacing: 1.2,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0F172A).withAlpha(10),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '${players.length}',
-                  style: const TextStyle(
-                      fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                  color: Colors.black.withAlpha(13), blurRadius: 10, offset: const Offset(0, 2)),
-            ],
-          ),
-          child: Column(
-            children: players.asMap().entries.map((entry) {
-              final i = entry.key;
-              final p = entry.value;
-              return Column(
-                children: [
-                  _playerRow(p),
-                  if (i < players.length - 1)
-                    const Divider(height: 1, indent: 68, endIndent: 16),
-                ],
-              );
-            }).toList(),
-          ),
-        ),
-        const SizedBox(height: 20),
-      ],
-    );
-  }
-
-  Widget _playerRow(Map<String, dynamic> player) {
-    final jerseyNum = player['jerseyNumber'];
-    final isCaptain = player['isCaptain'] == true;
-    final isActive = player['status'] == 'Actif';
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: () => _openProfile(player),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: const Color(0xFF0F172A),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                jerseyNum != null ? '#$jerseyNum' : '—',
-                style: const TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          player['name'] ?? '—',
-                          style: const TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (isCaptain) ...[
-                        const SizedBox(width: 6),
-                        const Icon(Icons.star, size: 14, color: Colors.amber),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    player['position'] ?? 'Position inconnue',
-                    style: TextStyle(fontSize: 12, color: Colors.grey[500]),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: isActive ? Colors.green.withAlpha(25) : Colors.red.withAlpha(25),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                isActive ? 'Actif' : 'Inactif',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: isActive ? Colors.green[700] : Colors.red[700],
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Icon(Icons.chevron_right, color: Color(0xFFCBD5E1), size: 20),
-          ],
-        ),
-      ),
-    );
-  }
-
   void _openProfile(Map<String, dynamic> player) {
     Navigator.push(
       context,
@@ -546,15 +576,6 @@ class _CoachTeamPageState extends State<CoachTeamPage> {
     );
   }
 
-  IconData _positionIcon(String group) {
-    switch (group) {
-      case 'Gardiens':    return Icons.back_hand_outlined;
-      case 'Défenseurs': return Icons.shield_outlined;
-      case 'Milieux':    return Icons.compare_arrows;
-      case 'Attaquants': return Icons.sports_soccer;
-      default:           return Icons.person_outline;
-    }
-  }
 }
 
 // ── Player Profile Page ───────────────────────────────────────────────────────

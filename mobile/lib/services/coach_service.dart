@@ -48,6 +48,7 @@ class CoachService {
             'jerseyNumber': player['jerseyNumber'],
             'position': player['position'],
             'isCaptain': player['isCaptain'] ?? false,
+            'avatar': player['avatar'],
             'email': player['email'],
             'phone': player['phone'],
             'status': player['isActive'] != false ? 'Actif' : 'Inactif',
